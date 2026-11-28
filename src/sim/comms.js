@@ -25,7 +25,7 @@ import { declareFields } from './entities.js';
 import { inClosedWaters } from './uboatnav.js';
 import { isDaylight } from './daylight.js';
 import { callBoats, noteConvoy } from './bdu.js';
-import { currentSpeed, setConvoyEndAction } from './convoy.js';
+import { currentSpeed, endsInPort, setConvoyEndAction } from './convoy.js';
 import {
   addLeg, clearPlan, editShipRoute, escortHome, huntPlot, joinConvoy, leaveConvoy, removeLeg, routeConvoy, setConvoySpeed, setEscortBehaviour,
   setEscortPattern, setShipBoost, setShipSpeedPct, setZigzag, updateLeg,
@@ -251,7 +251,14 @@ export function sendOrder(world, u, name, ...args) {
   // sent: at the end of the route it is given now, not at once where it is.
   if (name !== 'endAction') {
     const i = world.signals.findIndex((s) => s.unitId === u.id && s.unitKind === u.kind && s.name === 'endAction' && s.via === 'radio');
-    if (i >= 0) world.signals.push(...world.signals.splice(i, 1));
+    if (i >= 0) {
+      const [end] = world.signals.splice(i, 1);
+      // (2.12.3.) Unless the line sent now ends in the circle of a port: it has its own end,
+      // into that port, and the end order sent before it is given up, as it is when the two
+      // are carried out at once. An end order sent after the line still stands.
+      const own = (name === 'route' || name === 'editRoute') && endsInPort(world, u, args[0]);
+      if (!own) world.signals.push(end);
+    }
   }
   return { ok: true, via: 'radio', signalId: signal.id };
 }

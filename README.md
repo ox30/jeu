@@ -8,7 +8,7 @@ avec un menu principal, un tutoriel en cinq leçons et une aide illustrée.
 Le cahier des charges complet se trouve dans le projet claude.ai « Jeu navigateur seconde
 guerre mondiale ».
 
-**Version 2.12.2** (lot M2.10, interface, équilibre et tutoriel ; puis l'idée B de l'audit,
+**Version 2.12.3** (lot M2.10, interface, équilibre et tutoriel ; puis l'idée B de l'audit,
 les retours des premières parties d'essai en quatre tours, le rangement des textes d'aide, et
 les quarts dès qu'il y a des navires).
 Les décisions qui guident les lots M2.7 à M2.10 sont dans `claude/decisions-audit-m2.md`
@@ -17,6 +17,31 @@ rangement de l'aide suit `claude/textes-aide-plan-rangement.md` ; son journal, a
 « ancienne clé → nouvelle place », est dans `docs/journal-aide-en-jeu.md`. Les quarts dès
 qu'il y a des navires (décision du 20 novembre 2026) ont leur journal dans
 `docs/journal-quarts.md`, avec les mesures du joueur automatique.
+
+## Nouveautés de la 2.12.3 : un tracé qui finit au port
+
+Les réponses de Florian du 28 novembre 2026. Cette version touche la simulation.
+
+- **Un tracé qui finit aux abords d'un port a ce port pour fin de route**, quoi qu'on ait
+  dit au navire avant. Un autre ordre de fin, donné ensuite à la main (un autre port, un
+  convoi à rejoindre, un arrêt), prend sa place. La règle est la même pour un convoi et pour
+  un groupe d'escorte, en direct et par radio : c'est le dernier donné qui compte.
+- **Groupe d'escorte** : la liste « En fin de tracé » de sa fiche reste affichée quand son
+  tracé entre au port, et montre « Entrer au port : … ». Avant, elle disparaissait, et rien
+  ne permettait de changer d'avis. Cette fin vaut pour ce tracé seulement : au tracé
+  suivant, le groupe retrouve la fin qu'on lui avait dite. Avec un autre choix, le groupe
+  suit son tracé sans entrer au port, aussi loin que la carte a de la mer, puis fait ce
+  qu'on lui a dit : devant Liverpool, au bout du trait ; dans l'estuaire de la Clyde, que
+  la carte ne connaît que par son chenal, à 20 km du port. Là où la carte n'a plus de mer,
+  il est trop tard, et la fiche le dit.
+- **Par radio**, un ordre de fin et un tracé partis dans le même quart : jusqu'ici l'ordre
+  l'emportait toujours. Maintenant, un tracé qui finit au port, envoyé après l'ordre,
+  l'annule ; un ordre envoyé après le tracé tient.
+- **Convoi** : rien d'autre ne change. Un ordre de fin donné après un tracé qui entrait au
+  port lui fait toujours quitter ce tracé à l'entrée du chenal.
+- **Le cercle des abords d'un aérodrome est une ellipse**, comme celui d'un port : son bord
+  est à 12 km tout autour, en vraie distance. Le rond d'avant laissait dehors jusqu'à un
+  sixième de la zone, d'est en ouest, dans le nord de la carte.
 
 ## Nouveautés de la 2.12.2 : les abords d'un aérodrome
 
@@ -925,7 +950,7 @@ facilite les tests et l'équilibrage.
 ## Tests
 
 ```
-npm test          # les 504 tests, environ quatre minutes
+npm test          # les 519 tests, environ quatre minutes
 npm run lint      # ESLint (outils de développement : npm ci --prefix tools)
 npm run fuzz      # 10 000 ordres au hasard par scénario, environ quatre minutes
 npm run smoke     # le jeu dans Chrome sans écran : leçons, pages, fiches, corrections, quarts, menu, interface
@@ -961,6 +986,14 @@ Le filet du M2.7 :
   chaque page et chaque sorte de fiche s'ouvre dans chaque scénario, et les corrections du
   M2.7 sont rejouées (plaques empilées, touches d'un clavier AZERTY, bilan de fin, briefing
   de campagne, garde-fou sur une erreur provoquée).
+- Les tests de la 2.12.3 : un tracé qui finit au port et un ordre de fin, donnés dans un
+  sens puis dans l'autre, en direct et par radio, pour un convoi et pour un groupe
+  (`tests/portend.test.js`) ; le bord dessiné des abords d'un aérodrome est le bord de la
+  zone (`tests/camera.test.js`). L'essai de fumée lit « Entrer au port » dans la fiche d'un
+  groupe dont le tracé entre à la Clyde, choisit autre chose, puis essaie trop tard et lit
+  « Trop tard ». Le singe trace des lignes qui finissent au port, donne aussitôt un autre
+  ordre de fin une fois sur deux, et vérifie qu'un groupe qui entre au port par son tracé
+  en garde le dernier pas (`tools/bot/monkey.mjs`).
 - Les tests de la 2.12.2 : l'aide dit ce que sont les abords d'un aérodrome, avec le
   chiffre des règles, et la rubrique « Fin de route d'un convoi » dit ce que fait un tracé
   qui finit aux abords d'un port, avec ou sans ordre de fin (`tests/help.test.js`). L'essai

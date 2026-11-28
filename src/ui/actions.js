@@ -16,6 +16,7 @@ import { buyOffer } from '../sim/shipping.js';
 import { feetOf, squadronSpeed } from '../sim/squadron.js';
 import { admiraltyAhead, currentSpeed, legSpeed, planExit, shipThrottle } from '../sim/convoy.js';
 import { parseLegEnd } from '../sim/navigation.js';
+import { ownLineIntoPort, shipEndChoices } from '../sim/naval.js';
 import { deployMru } from '../sim/mru.js';
 import { animateTo, toScreen, toWorld, viewFrame } from '../render/camera.js';
 import {
@@ -531,7 +532,15 @@ export function orderEscortPattern(app, escort, pattern) {
 /** What a group does at the end of its route ("escort:hx55", "port:clyde", "hunt"...). */
 export function orderShipEnd(app, escort, value) {
   const [kind, id] = String(value).split(':');
-  for (const e of groupsOf(app, escort)) shipOrder(app, e, 'endAction', { kind, id: id || null });
+  let late = false;
+  for (const e of groupsOf(app, escort)) {
+    const open = shipEndChoices(app.world, e).some((c) => c.kind === kind && (c.id || null) === (id || null));
+    const sent = shipOrder(app, e, 'endAction', { kind, id: id || null });
+    // (2.12.3.) One of its choices, refused: it goes into port by its line, and nothing of that
+    // line is left ahead on the sea of the chart. Too late.
+    if (sent.via !== 'radio' && !sent.ok && open && ownLineIntoPort(e)) late = true;
+  }
+  if (late) sheetMessage(app, t('orders.errors.shipEnd'));
   app.dirtyPanels = true;
 }
 

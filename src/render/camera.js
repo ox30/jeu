@@ -1,11 +1,21 @@
 // Camera over the world plane: centre (km), scale (pixels per km), smooth animated moves.
 
-import { project } from '../sim/geo.js';
+import { project, scaleX } from '../sim/geo.js';
 
 // (The views of the map — the Atlantic, Great Britain, England — are data: data/campaign.json.)
 
 export function createCamera() {
   return { cx: 0, cy: 0, scale: 0.2, width: 800, height: 600, anim: null, minScale: 0.05, maxScale: 14 };
+}
+
+/**
+ * The radii on screen of a zone of `km` real kilometres round a place at latitude `y` of the
+ * plane. The plane's east-west kilometres are real ones only at its middle latitude: farther
+ * north the zone is drawn wider than tall, so that its edge is `km` away all round.
+ */
+export function zoneRadii(cam, km, y) {
+  const ry = km * cam.scale;
+  return { rx: ry / scaleX(y), ry };
 }
 
 export function toScreen(cam, x, y) {

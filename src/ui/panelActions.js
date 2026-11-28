@@ -16,6 +16,7 @@ import {
   orderVector, orderZigzag, revealSelection, scrambleSquadron, select, selectedUnit, startEditLeg,
 } from './actions.js';
 import { formationById } from '../sim/formations.js';
+import { ownLineIntoPort } from '../sim/naval.js';
 import { contactEstimate } from '../sim/query.js';
 import { openFormations } from './formationsPage.js';
 import { openRoster } from './rosterPage.js';
@@ -248,7 +249,18 @@ export const PANEL_CHANGES = {
   },
   'ship-end': (app, { id, target }) => {
     const e = app.world.escorts.find((x) => x.id === id);
-    if (e) orderShipEnd(app, e, target.value);
+    // (2.12.3.) Told otherwise on its line into port: the sheet is redrawn at once, which a
+    // list in use puts off. It shows where the group goes now, or « Trop tard » when the
+    // order is refused. The list is first put back as the sheet drew it: a redraw keeps what
+    // the player chose in a list, and a choice refused would stay shown.
+    const own = Boolean(e && ownLineIntoPort(e));
+    const value = target.value;
+    if (own) {
+      const drawn = [...target.options].find((o) => o.defaultSelected);
+      if (drawn) target.value = drawn.value;
+    }
+    if (e) orderShipEnd(app, e, value);
+    if (own) target.blur();
   },
   'convoy-end': (app, { id, target }) => {
     const c = app.world.convoys.find((x) => x.id === id);

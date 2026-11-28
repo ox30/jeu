@@ -10,7 +10,7 @@ import { gridRef } from '../sim/grid.js';
 import { convoyRemainingKm, currentSpeed, fullKnots, shipThrottle } from '../sim/convoy.js';
 import { shownPosition } from '../sim/comms.js';
 import { isSubmerged, reachKm } from '../sim/asw.js';
-import { shipEndChoices } from '../sim/naval.js';
+import { shipEndChoices, shipEndNow, shipEndOpen } from '../sim/naval.js';
 import { legTarget } from '../sim/navigation.js';
 import { endChoices, planTrack } from '../sim/orders.js';
 import { awaited, awaitedLand, workingRoute } from './awaited.js';
@@ -519,10 +519,12 @@ function shipEndLine(app, e) {
   if (e.kind === 'convoy') return convoyEndLine(app, e);
   // Going to meet a convoy, or into a port: the route already says how it ends.
   if (e.kind !== 'escort') return '';
-  if (!(e.route.length || e.plan.length) || e.homeward || e.joinTarget || e.state === 'escorting') return '';
+  // (2.12.3.) Unless it goes into port by a line drawn into its circle: « Entrer au port : … »
+  // is then the end shown, and another can be chosen while the line is still ahead.
+  if (!shipEndOpen(e)) return '';
   const w = app.world;
   const list = shipEndChoices(w, e).map((a) => ({ value: a.id ? `${a.kind}:${a.id}` : a.kind, label: shipEndText(w, a) }));
-  const a = e.endAction || { kind: 'stop' };
+  const a = shipEndNow(e);
   const current = a.id ? `${a.kind}:${a.id}` : a.kind;
   // With nothing after its way out of port, the end is the end of that way out.
   const bare = !e.plan.length && e.route.length > 0 && (e.routeHead || 0) >= e.route.length;

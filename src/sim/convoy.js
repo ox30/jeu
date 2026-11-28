@@ -841,6 +841,11 @@ function portAtEnd(world, c, last) {
   return found ? { port: found, d: best } : null;
 }
 
+/** Whether a line drawn for this ship ends in the circle of a port that takes it (2.12.3). */
+export function endsInPort(world, c, points) {
+  return Boolean(points && points.length && portAtEnd(world, c, points[points.length - 1]));
+}
+
 /**
  * The port a line drawn for this convoy from `from` would be taken into by itself, told
  * nothing else: { port, channel } (channel '' for a line that ends in the port), or null.
@@ -925,6 +930,12 @@ export function routeConvoy(world, c, points, { keepHead = false } = {}) {
     // left port on a line drawn could have neither a point moved nor its route lengthened.)
     c.routeHead = roads ? roads.length : 0;
     c.homeward = Boolean(destination);
+    // (2.12.3.) A line that ends in the circle of a port has that port for its end, whatever
+    // the group was told before: its sheet shows « Entrer au port : … » (naval.js,
+    // shipEndNow). Told otherwise afterwards, it follows the line without the step into port
+    // (setShipEndAction). What it was told before is kept for its later routes: an end the
+    // game gave to one line does not send the group back into that port at the end of the next.
+    c.lineIntoPort = Boolean(destination);
     // A route drawn for a group with a convoy, or hunting, takes it away: it does not take
     // station again with that convoy by itself; and the hunt is over.
     if (c.state === 'escorting' || c.state === 'hunting') c.leftConvoy = c.escorting || c.huntFor;

@@ -91,19 +91,23 @@ test('the help says what the « abords » of a port are: its circle on the map, 
 });
 
 test('« Fin de route d\'un convoi » says what a line ending in the circle of a port does, with or without an end order', () => {
-  // (2.12.2.) What the simulation does, and tests/convoyend.test.js holds it to:
-  // - a line that ends in the circle goes into port, and an end order the convoy already had is
-  //   dropped (« the order goes with what it was the end of… a line drawn into a port »);
-  // - an end order given after that line takes over: the way in goes (« a line the game took
-  //   into port can be told to end otherwise »);
-  // - by radio, the end order of a relief is read after the routes of that relief (« by radio
-  //   the order waits for the relief… »).
+  // (2.12.2, then Florian's rule of 2.12.3.) What the simulation does, and
+  // tests/convoyend.test.js and tests/portend.test.js hold it to:
+  // - a line that ends in the circle goes into port, and an end order given before it is
+  //   dropped;
+  // - an end order given after that line takes its place: the way in goes;
+  // - by radio as with direct orders, the one given last counts.
   const where = "aux abords d'un port (son cercle en tirets sur la carte)";
   const said = helpRubrics('sea').find((r) => r.id === 'fin-de-route').text.find((p) => p.includes(where));
   assert.ok(said, 'sea:fin-de-route does not speak of the circle of a port');
-  assert.ok(said.startsWith(`Un tracé qui finit ${where} y entre ; si le convoi avait déjà reçu un ordre de fin, cet ordre est abandonné.`), said);
-  assert.ok(said.includes('Un ordre donné après ce tracé reprend la main, et le convoi n\'entre plus au port.'), said);
-  assert.ok(said.includes('Sous silence radio, un ordre de fin parti à la même relève que le tracé s\'applique après lui.'), said);
+  assert.ok(said.startsWith(`Un tracé qui finit ${where} y entre : la fin de route devient l'entrée dans ce port, et un ordre de fin donné avant est abandonné.`), said);
+  assert.ok(said.includes('Un autre ordre de fin, donné ensuite, prend sa place, et le convoi n\'entre plus dans ce port.'), said);
+  // (2.12.3.) The same by radio as with direct orders: tests/portend.test.js.
+  assert.ok(said.includes('En direct comme par radio, c\'est le dernier donné qui compte.'), said);
+  // And for an escort group, in « Chasse aux U-Boote »: its end list then shows « Entrer au port ».
+  const hunt = helpRubrics('sea').find((r) => r.id === 'chasse').text.join(' ');
+  assert.ok(hunt.includes(`Un tracé qui finit ${where} y entre : « ${fr.orders.shipEnd.port.split(' :')[0]} » devient sa fin de tracé, pour ce tracé seulement.`), 'sea:chasse');
+  assert.ok(hunt.includes('Un autre choix, fait ensuite, la remplace : le groupe suit son tracé sans entrer au port, aussi loin que la carte a de la mer.'), 'sea:chasse');
 });
 
 test('the help says what the « abords » of an aerodrome are: its circle on the map, by the figure of the rules', () => {

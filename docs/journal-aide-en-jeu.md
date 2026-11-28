@@ -765,6 +765,158 @@ Laissé tel quel, et posé à Florian :
 3. **Le cercle d'un aérodrome** est dessiné rond, un peu plus étroit que la zone réelle
    d'est en ouest. Veux-tu que je le dessine en ellipse, comme celui d'un port ?
 
+## Version 2.12.3 : un tracé qui finit au port
+
+28 novembre 2026. Florian a répondu aux trois questions du compte rendu de la 2.12.2. Ses
+mots : « Question 1, tu peux modifier toi, 2 si le tracé fini au port, l'ordre de fin
+devient rentrer au port en question, sauf si je mets autre chose manuellement, comme un
+autre port par exemple, ou la couverture d'un autre convoi. 3 oui ellipse ».
+
+| Question | Ce qui est fait |
+| --- | --- |
+| 1. Porter dans les deux documents en ligne la décision du 26 novembre sur les arrêts de l'Atlantique ? | Fait : voir « Les deux documents en ligne » |
+| 2. Un ordre de fin et un tracé qui entre au port | Florian donne la règle. Elle est appliquée au convoi et au groupe d'escorte : voir « La règle » |
+| 3. Le cercle d'un aérodrome en ellipse ? | Fait : voir « L'ellipse » |
+
+Cette version touche la simulation (`src/sim`) : le singe et le joueur automatique ont
+tourné.
+
+### La règle
+
+Un tracé qui finit aux abords d'un port a ce port pour fin de route, quoi qu'on ait dit au
+navire avant. Un autre ordre de fin, donné ensuite à la main, prend sa place. C'est le
+dernier donné qui compte, en direct comme par radio.
+
+### Pour un convoi
+
+Une seule ligne du tableau de la 2.12.2 change : par radio, dans le même quart, l'ordre
+puis le tracé. Mesuré sur « Hiver dans l'Atlantique », tracé qui finit à 4,4 km de la
+Clyde :
+
+| Communications | Ce que le joueur fait | Ce que fait le convoi |
+| --- | --- | --- |
+| En direct ou par radio | le tracé seul | il entre à la Clyde |
+| En direct | l'ordre « S'arrêter », puis le tracé | il entre à la Clyde ; l'ordre est abandonné |
+| En direct | le tracé, puis l'ordre | il n'entre plus : l'ordre reste |
+| Par radio | l'ordre à une relève, le tracé au quart suivant | il entre à la Clyde ; l'ordre est abandonné |
+| Par radio | l'ordre, puis le tracé, dans le même quart | **il entre à la Clyde ; l'ordre est abandonné** (avant : l'ordre restait) |
+| Par radio | le tracé, puis l'ordre, dans le même quart | il n'entre plus : l'ordre reste |
+
+- **Ce qui change dans le code** : `src/sim/comms.js`, `sendOrder`. Un ordre de fin qui
+  attend la relève passait toujours après les routes de la même relève. Il y passe encore,
+  sauf si le tracé envoyé après lui finit dans le cercle d'un port (`endsInPort`, dans
+  `src/sim/convoy.js`) : l'ordre en attente est alors retiré, et la liste « Ordres en
+  route » de la fiche ne montre plus que le tracé.
+- **Ce qui ne change pas** : un ordre de fin donné après un tracé qui entrait au port fait
+  quitter ce tracé à l'entrée du chenal (à 220 km de la Clyde dans la mesure). C'est ce
+  qu'il faut pour « un autre port » : le convoi prend le chenal de l'autre port depuis le
+  large. Je n'ai pas fait aller le convoi « au bout du tracé dessiné », que la question 2
+  de la 2.12.2 proposait : la réponse de Florian ne le demande pas.
+- La rubrique « Fin de route d'un convoi » (`sea:fin-de-route`), quatrième paragraphe :
+
+> Un tracé qui finit aux abords d'un port (son cercle en tirets sur la carte) y entre : la
+> fin de route devient l'entrée dans ce port, et un ordre de fin donné avant est abandonné.
+> Un autre ordre de fin, donné ensuite, prend sa place, et le convoi n'entre plus dans ce
+> port. En direct comme par radio, c'est le dernier donné qui compte.
+
+### Pour un groupe d'escorte
+
+Avant la 2.12.3, un groupe dont le tracé finissait dans le cercle d'un port y entrait, et
+la liste « En fin de tracé » disparaissait de sa fiche : rien ne permettait de changer
+d'avis, sauf redessiner.
+
+- **La liste reste affichée** et montre « Entrer au port : … » (`shipEndNow`, dans
+  `src/sim/naval.js` ; `shipEndLine`, dans `src/ui/panels.js`).
+- **Un autre choix prend sa place** (`setShipEndAction`) : le groupe suit son tracé sans le
+  dernier pas, celui qui entre au port, aussi loin que la carte a de la mer, puis fait ce
+  qu'on lui a dit.
+- **Cette fin vaut pour ce tracé seulement.** Ce que le groupe avait reçu avant
+  (`endAction`) est gardé dessous et revient au tracé suivant.
+- **Le même port choisi de nouveau** ne change rien.
+- **Trop tard** : quand il ne reste devant le groupe aucun point de son tracé sur la mer
+  de la carte, l'ordre est refusé, et la fiche dit « Trop tard : le groupe est déjà dans
+  les eaux du port. »
+- **Un groupe rappelé par « Retour au port »** n'est pas sur un tracé à lui : rien ne
+  change, la liste reste cachée, et un ordre de fin reçu alors est gardé pour sa prochaine
+  route, comme avant.
+- **Par radio**, dans le même quart : comme pour un convoi. L'ordre puis le tracé :
+  l'ordre est retiré, le groupe entre. Le tracé puis l'ordre : l'ordre tient.
+
+Mesuré sur Kanalkampf, avec EG 1 :
+
+| Où | Ce que le joueur fait | Ce que fait le groupe |
+| --- | --- | --- |
+| Estuaire de la Clyde : groupe à 42 km du port, tracé dessiné jusqu'à 7 km | le tracé seul | il entre à la Clyde, 112 minutes plus tard |
+| | puis « S'arrêter et attendre » | il s'arrête à 20 km de la Clyde |
+| | puis « Garder le cap » ou « Chercher un U-Boot sur place » | il attend à 20 km de la Clyde |
+| | puis « Entrer au port : Liverpool » | il quitte son tracé à 20 km de la Clyde et entre à Liverpool 12 heures plus tard |
+| | puis « Rejoindre HX 55 » | il part vers le convoi depuis le bout de ce qui reste du tracé |
+| | puis « Entrer au port : la Clyde » | rien ne change : il entre à la Clyde |
+| | le groupe déjà à 19,5 km du port, puis « S'arrêter et attendre » | refusé : « Trop tard » |
+| Baie de Liverpool : groupe à 54 km du port, tracé dessiné jusqu'à 8 km | puis « S'arrêter et attendre » | il s'arrête au bout du tracé, à 8 km de Liverpool, dans le cercle |
+| | puis « Entrer au port : la Clyde » | il va au bout du tracé, puis entre à la Clyde |
+
+Pourquoi 20 km dans la Clyde et 8 km devant Liverpool : la carte ne connaît le fond de
+l'estuaire de la Clyde que par son chenal. Hors du chenal, elle le compte comme de la
+terre, et un groupe ne peut ni s'y arrêter ni en repartir vers un convoi. Le tracé est donc
+coupé là où la mer de la carte finit (`seaPart`, dans `src/sim/searoute.js`). Devant
+Liverpool, le bout du tracé est en mer : le groupe y va.
+
+Trois choses trouvées en route, corrigées avant la relecture :
+
+- **Ma première version écrivait « Entrer au port » dans l'ordre de fin du groupe.** Cet
+  ordre reste d'une route à l'autre : le groupe serait retourné tout seul dans ce port à la
+  fin de son tracé suivant. La fin du tracé est maintenant déduite du tracé, sans toucher
+  à ce que le joueur avait choisi.
+- **Un choix refusé restait affiché dans la liste**, et le message « Trop tard »
+  n'apparaissait qu'après un clic ailleurs : une fiche ne se redessine pas tant qu'une de
+  ses listes a le clavier, et elle garde le choix du joueur. Sur un tracé qui entre au
+  port, la liste est remise comme la fiche l'a dessinée et la fiche est redessinée
+  aussitôt (`src/ui/panelActions.js`). C'est l'essai de fumée qui l'a montré.
+- **Un groupe parti chasser en route** n'a plus de tracé. Un ordre de fin reçu alors
+  aurait été refusé à tort ; il est gardé pour plus tard, comme avant. Après la chasse, le
+  groupe reprend le chemin du port par la route de la carte, liste cachée. C'est le singe
+  qui l'a montré.
+
+La rubrique « Chasse aux U-Boote » (`sea:chasse`), quatrième paragraphe, dit maintenant :
+
+> Un tracé qui finit aux abords d'un port (son cercle en tirets sur la carte) y entre :
+> « Entrer au port » devient sa fin de tracé, pour ce tracé seulement. Un autre choix, fait
+> ensuite, la remplace : le groupe suit son tracé sans entrer au port, aussi loin que la
+> carte a de la mer.
+
+Sauvegardes : un groupe a un champ de plus, `lineIntoPort` (il entre au port par son
+tracé, pas par un ordre de retour). Une partie d'avant la 2.12.3 le reçoit à « non » : un
+groupe qui y rentrait au port continue, liste cachée. Le format ne change pas.
+
+### L'ellipse
+
+- Les abords d'un aérodrome se mesurent en vraie distance (`airfieldsAround`, dans
+  `src/sim/squadron.js`). Sur la carte, un kilomètre d'est en ouest est d'autant plus court
+  que l'on va au nord : la zone y est plus large que haute.
+- `drawAirfieldBubbles` (`src/render/scene.js`) dessine maintenant une ellipse, par
+  `zoneRadii` (`src/render/camera.js`) : son bord est à 12 km tout autour.
+- Largeur de l'ellipse par rapport à sa hauteur : 1,5 % de plus à Warmwell, 11 % à
+  Aldergrove, 16 % à Oban.
+- La phrase de l'aide ne change pas : « son cercle en tirets de 12 km de rayon » reste
+  vrai, comme pour un port, dessiné lui aussi en ellipse.
+
+### Les deux documents en ligne
+
+Florian : « tu peux modifier toi ». Fait le 28 novembre, par le connecteur de documents :
+
+- **Cahier des charges**, ligne « Quarts et navires (20 novembre 2026) » : une phrase
+  « Décisions du 26 novembre 2026 » (alertes de l'Atlantique gardées ; environ 60 arrêts
+  en jouant simple et 85 en jouant soigné, acceptés pour ce scénario long ; eaux suivies ;
+  rythme déduit des navires ; 233 Sqn ; parties d'Adlertag d'avant la 2.12.0).
+- **Décisions de l'audit**, « Le rythme des quarts » : deux phrases, « Revu les 20 et
+  26 novembre 2026 » (alertes en direct) et « Levée pour l'Atlantique le 26 novembre 2026 »
+  (la cible de 30 à 60 arrêts).
+
+Les deux fichiers du projet (`claude/cahier-des-charges.md`,
+`claude/decisions-audit-m2.md`) sont des copies du 26 novembre : ils n'ont pas ces phrases.
+La règle du 28 novembre n'est pas encore dans le cahier des charges (question 1).
+
 ## Table « ancienne clé → nouvelle place »
 
 Toutes les clés de `data/i18n/fr.json` retirées ou récrites par ce chantier. Les textes des

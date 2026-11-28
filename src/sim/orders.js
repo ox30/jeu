@@ -642,6 +642,7 @@ export function leavePort(world, e, x, y) {
   e.route = channelOut(world, port, x, y);
   e.routeHead = e.route.length;
   e.routeLocked = 0;
+  e.lineIntoPort = false; // (2.12.3) a line prepared in port, into the circle of another: gone with the rest
 }
 
 /** The group sails (or turns) to meet a convoy and take station with it. */

@@ -1303,6 +1303,79 @@ async function watches(page, errors) {
     });
     await settle(page);
   });
+  // (2.12.3.) A line that ends in the circle of a port has that port for its end. The sheet of
+  // a group says so (« Entrer au port : … » in its end list, hidden until then for a group
+  // going into port), and another choice takes its place: the step into port goes.
+  await step('a line into a port (2.12.3)', async () => {
+    await closeDialogs(page);
+    const drawn = await game(page, async () => {
+      const a = window.__game;
+      a.paused = true;
+      const { routeConvoy } = await import('./src/sim/convoy.js');
+      const { project } = await import('./src/sim/geo.js');
+      const actions = await import('./src/ui/actions.js');
+      const w = a.world;
+      const e = w.escorts[0];
+      const clyde = w.byId.port.get('clyde');
+      const [x, y] = project(-5.0, 55.6);
+      Object.assign(e, { state: 'atSea', berthed: false, x, y, px: x, py: y, route: [], routeLocked: 0, routeHead: 0, plan: [], legState: null, destination: null, homeward: false, joinTarget: null, escorting: null, schedule: null });
+      e.endAction = { kind: 'hold' };
+      const r = routeConvoy(w, e, [[(x + clyde.x + 4) / 2, (y + clyde.y + 6) / 2], [clyde.x + 4, clyde.y + 6]]);
+      actions.select(a, 'escort', e.id);
+      a.dirtyPanels = true;
+      await new Promise((done) => setTimeout(done, 500));
+      const list = document.getElementById(`ship-end-${e.id}`);
+      return { id: e.id, ok: r.ok, destination: e.destination, end: e.endAction, shown: list ? list.value : null, label: list ? list.selectedOptions[0].textContent : '', points: e.route.length };
+    });
+    note(drawn.ok && drawn.destination === 'clyde' && drawn.shown === 'port:clyde' && /^Entrer au port : /.test(drawn.label),
+      'port end: a group\'s line into the circle of a port shows « Entrer au port » as its end, whatever it was told before', JSON.stringify(drawn));
+    await page.selectOption(`#ship-end-${drawn.id}`, 'stop');
+    await sleep(400);
+    const told = await game(page, (id) => {
+      const e = window.__game.world.escorts.find((x) => x.id === id);
+      const list = document.getElementById(`ship-end-${id}`);
+      const last = e.route[e.route.length - 1];
+      return { destination: e.destination, homeward: e.homeward, end: e.endAction, shown: list ? list.value : null, points: e.route.length, atSea: last ? !window.__game.world.terrain.isLand(last[0], last[1]) : false };
+    }, drawn.id);
+    note(told.destination === null && told.homeward === false && told.end && told.end.kind === 'stop' && told.shown === 'stop' && told.points > 0 && told.atSea,
+      'port end: another choice takes its place: the step into port goes, and the line ends where the chart still has sea', JSON.stringify(told));
+    // Too late: the same line again, the group at its last point, up the firth where the chart
+    // has no sea. Another choice is refused, and the sheet says why.
+    const late = await game(page, async (id) => {
+      const a = window.__game;
+      const { routeConvoy } = await import('./src/sim/convoy.js');
+      const { project } = await import('./src/sim/geo.js');
+      const w = a.world;
+      const e = w.escorts.find((x) => x.id === id);
+      const clyde = w.byId.port.get('clyde');
+      const [x, y] = project(-5.0, 55.6);
+      Object.assign(e, { state: 'atSea', x, y, px: x, py: y, route: [], routeLocked: 0, routeHead: 0, plan: [], legState: null, destination: null, homeward: false });
+      const end = [clyde.x + 4, clyde.y + 6];
+      const r = routeConvoy(w, e, [[(x + end[0]) / 2, (y + end[1]) / 2], end]);
+      Object.assign(e, { x: end[0], y: end[1], px: end[0], py: end[1] });
+      a.sheetMessage = null;
+      a.dirtyPanels = true;
+      await new Promise((done) => setTimeout(done, 500));
+      const list = document.getElementById(`ship-end-${id}`);
+      return { ok: r.ok, shown: list ? list.value : null };
+    }, drawn.id);
+    if (late.shown) await page.selectOption(`#ship-end-${drawn.id}`, 'hold');
+    await sleep(400);
+    const refused = await game(page, (id) => {
+      const a = window.__game;
+      const e = a.world.escorts.find((x) => x.id === id);
+      const list = document.getElementById(`ship-end-${id}`);
+      const said = [...document.querySelectorAll('p.message')].map((p) => p.textContent).find((x) => /^Trop tard/.test(x)) || '';
+      return { message: said, destination: e.destination, homeward: e.homeward, end: e.endAction, shown: list ? list.value : null };
+    }, drawn.id);
+    note(late.ok && late.shown === 'port:clyde' && /^Trop tard/.test(refused.message) && refused.destination === 'clyde' && refused.homeward === true && refused.shown === 'port:clyde',
+      'port end: with no sea of the chart left ahead on its line, another choice is refused and the sheet says « Trop tard »', JSON.stringify({ late, refused }));
+    await game(page, async () => {
+      const actions = await import('./src/ui/actions.js');
+      actions.select(window.__game, null, null);
+    });
+    await settle(page);
+  });
   note(errors.length === before, 'watches: no console error', errors.slice(before, before + 2).join(' | '));
 }
 
@@ -2246,7 +2319,7 @@ async function interfaceChecks(page, errors) {
       const ending = dlg.querySelector('[data-hpane="sea"] [data-anchor="fin-de-route"]').textContent;
       const rules = window.__game.world.rules;
       return { hunt: hunt.textContent.includes("aux abords d'un port (son cercle en tirets sur la carte)"), said, shown: Boolean(traces.offsetParent), km: rules.navigation.portBubbleKm,
-        field, fieldKm: rules.squadron.landBubbleKm, ending: ending.includes("y entre ; si le convoi avait déjà reçu un ordre de fin, cet ordre est abandonné") };
+        field, fieldKm: rules.squadron.landBubbleKm, ending: ending.includes("y entre : la fin de route devient l'entrée dans ce port, et un ordre de fin donné avant est abandonné") };
     });
     note(abords.hunt && abords.shown && abords.km > 0 && abords.said.includes(`cercle en tirets de ${abords.km} km de rayon`) && abords.said.includes('« entrée au port »'),
       'help: the « abords » of a port are its dashed circle, by the figure of the rules, said where the word is used', JSON.stringify(abords));

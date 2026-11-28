@@ -382,6 +382,30 @@ function aside(a, b, clear) {
  * harbour mouth). `avoid`: other waters to keep out of: { clear(a, b), raster }, the raster
  * made by seaRaster().
  */
+/**
+ * The part of a line that keeps to the open sea: its points from `from` on, up to the last
+ * place before the land of the chart (the waters of a harbour count as land: only its
+ * channel is charted). [] when the line starts there.
+ */
+export function seaPart(world, from, points, stepKm = 1.5) {
+  const out = [];
+  let [ax, ay] = from;
+  if (world.terrain.isLand(ax, ay)) return out;
+  for (const [bx, by] of points) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / stepKm));
+    for (let s = 1; s <= steps; s++) {
+      const f = s / steps;
+      if (!world.terrain.isLand(ax + (bx - ax) * f, ay + (by - ay) * f)) continue;
+      const g = (s - 1) / steps;
+      if (g > 0) out.push([ax + (bx - ax) * g, ay + (by - ay) * g]);
+      return out;
+    }
+    out.push([bx, by]);
+    [ax, ay] = [bx, by];
+  }
+  return out;
+}
+
 export function seaPath(world, from, to, endKm = 0, avoid = null) {
   const open = (a, b) => !avoid || avoid.clear(a, b);
   if (open(from, to) && clearAtSea(world, from, to, endKm, FINE_KM)) return [[to[0], to[1]]];
