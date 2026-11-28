@@ -824,21 +824,22 @@ C'est toujours vrai, avec quatre règles de plus.
 
 - **L'ordre, puis un tracé qui finit dans le cercle d'un port** : l'ordre est retiré. La
   liste « Ordres en route » de la fiche ne montre plus que le tracé.
-- **Le tracé, puis l'ordre, puis le tracé redessiné** (un point déplacé avant la relève) :
-  l'ordre tient. Un tracé renvoyé garde l'âge du premier (`since`, sur le signal).
+- **Le tracé, puis l'ordre, puis un point du tracé déplacé** avant la relève : l'ordre
+  tient. La fiche dit au jeu que c'est une retouche, et le tracé renvoyé garde l'âge du
+  premier (`since`, sur le signal). Un tracé dessiné de nouveau, lui, est le dernier
+  donné : s'il finit au port, l'ordre est retiré.
 - **L'ordre attend la relève, un de nos avions arrive, le tracé part au projecteur** et
-  entre au port : l'ordre en attente est retiré.
+  finit dans le cercle d'un port : l'ordre en attente est retiré. Un tracé qui finit en
+  mer ne le retire pas : l'ordre en est la fin, comme depuis la 2.10.5.
 - **Le tracé attend la relève, l'ordre part au projecteur** : l'ordre s'applique tout de
   suite, et il attend aussi après le tracé, dont il est la fin.
 
-Deux écarts avec les ordres en direct, voulus et visibles dans la fiche :
+Un écart avec les ordres en direct, voulu et visible dans la fiche :
 
 - **Un ordre retiré ne revient pas** si le tracé est ensuite annulé, remplacé par un tracé
   qui finit en mer, ou refusé à la relève (il touche terre depuis la vraie position du
   navire). En direct, l'ordre donné avant reste. Par radio, la liste « Ordres en route »
   montre ce qui attend : l'ordre n'y est plus, il faut le redonner.
-- **Un tracé tout neuf dessiné après « le tracé, puis l'ordre »** compte comme le même
-  tracé redessiné : l'ordre tient. Le jeu ne distingue pas les deux gestes.
 
 Un ordre de fin confié à un groupe d'escorte (« Confier à… ») n'est pas touché par ces
 règles : il est remis à la rencontre, quoi qu'on ait tracé entre-temps.
@@ -858,7 +859,9 @@ d'avis, sauf redessiner.
   puis fait ce qu'on lui a dit.
 - **Le même port choisi de nouveau** ne change rien.
 - **Trop tard** : une fois le groupe à moins de 20 km du port, l'ordre est refusé, et la
-  fiche dit « Trop tard : le groupe est déjà dans les eaux du port. »
+  fiche dit « Trop tard : le groupe est déjà dans les eaux du port. » Plus rare : tout le
+  tracé est dans un bras de mer d'où la carte n'a aucun chemin ; la fiche dit alors « Pas
+  possible depuis ce tracé : la carte n'a pas de chemin de mer pour cela. »
 - **Un groupe rappelé par « Retour au port »** n'est pas sur un tracé à lui : rien ne
   change, la liste reste cachée, et un ordre de fin reçu alors est gardé pour sa prochaine
   route, comme avant.
@@ -893,7 +896,8 @@ ne surveille plus la côte, et la carte n'a souvent aucun chemin pour en reparti
 cercle de la Clyde, trois cases de mer sur quatre, d'après la relecture). Un tracé laissé
 plus loin ne ramène pas non plus le port quand on en déplace un point : il finit hors du
 cercle. Le tracé est coupé par `shortOfHarbour` (`src/sim/searoute.js`), puis ramené au
-dernier point d'où la carte a un chemin vers ce qui est demandé (`canDoFrom`).
+dernier point d'où la carte a un chemin : vers le port demandé, ou vers le large pour un
+convoi à rejoindre, un arrêt, un cap ou une chasse (`canDoFrom`).
 
 La rubrique « Chasse aux U-Boote » (`sea:chasse`) a un cinquième paragraphe :
 
@@ -996,12 +1000,24 @@ Il a aussi vérifié, sans rien y trouver : les tests modifiés ne sont pas affa
 chiffres du tableau du convoi et de l'ellipse ; les anciennes sauvegardes ; le sens de
 l'ellipse ; les règles d'architecture. Il n'a pas pu lancer le lint ni l'essai de fumée.
 
-Je n'ai pas fait relire les corrections par un second agent. J'ai rejoué ses propres
-scripts sur le code corrigé : ils ne montrent plus aucun des défauts ci-dessus.
+**Seconde lecture.** Le même agent a relu les corrections (commit `f797da5`), avec six
+scripts de plus et 671 tracés tirés au hasard. Les deux points bloquants et les points
+importants sont confirmés corrigés. Rien de bloquant ; un point important, nouveau, et
+trois mineurs, tous corrigés dans le troisième commit :
+
+| Gravité | Ce qu'il a trouvé | Ce qui est fait |
+| --- | --- | --- |
+| Important | Ma correction « au projecteur » retirait l'ordre de fin en attente dès que le convoi allait au port, même pour un tracé qui finit en mer et que le jeu prolonge par le chenal : le convoi entrait à la Clyde, alors qu'à la 2.12.2 il s'arrêtait au large | L'ordre n'est retiré que pour un tracé qui finit dans le cercle d'un port, comme par radio. Deux tests |
+| Mineur | Un groupe qui rentrait avec son chef, puis recevait son propre tracé vers le port, voyait ce tracé effacé quand le chef ne rentrait plus | Son propre tracé le détache du chef. Un test |
+| Mineur | « Trop tard… dans les eaux du port » servait aussi quand la carte n'avait pas de chemin : « Rejoindre HX 55 » était refusé à 54 km de Liverpool parce que le convoi était au fond du chenal de la Clyde, après une demi-seconde de calcul | Pour un convoi à rejoindre, il suffit d'un chemin vers le large : accepté. Le cas sans chemin a son propre message |
+| Mineur | « En direct comme par radio, c'est le dernier donné qui compte » était faux pour un tracé dessiné de nouveau après « le tracé, puis l'ordre » | Le jeu distingue maintenant la retouche du tracé neuf : la phrase est vraie |
+
+Il n'a pas relancé le lint ni l'essai de fumée, ni vérifié le chiffre de 89 km. Ce
+troisième commit, lui, n'a pas été relu par un agent : j'ai rejoué ses scripts dessus.
 
 ### Vérifications
 
-- `npm test` : 528 tests verts (504 à la 2.12.2). Vingt-quatre de plus : vingt-trois dans
+- `npm test` : 530 tests verts (504 à la 2.12.2). Vingt-six de plus : vingt-cinq dans
   `tests/portend.test.js`, un dans `tests/camera.test.js`. Le test de l'aide sur la fin de
   route (`tests/help.test.js`) suit les nouvelles phrases, sans être affaibli : il en
   vérifie plus, dont les 20 km lus dans les règles.
@@ -1018,7 +1034,7 @@ scripts sur le code corrigé : ils ne montrent plus aucun des défauts ci-dessus
 - Le joueur automatique : dix parties rejouées sur la 2.12.2 et sur la 2.12.3, identiques
   (cinq sur l'Atlantique, deux sur Adlertag, deux sur Kanalkampf, une sur le 15 septembre).
   Il ne donne ni ordre de fin ni tracé à ses groupes : c'est attendu.
-- Les 26 scripts de la relecture, rejoués sur le code corrigé.
+- Les scripts des deux relectures, rejoués sur le code corrigé.
 - GitHub rejoue les tests, le lint, la construction et l'essai de fumée à chaque envoi.
 - Vérifié dans Chrome sans écran seulement, pas dans Firefox ni Edge.
 

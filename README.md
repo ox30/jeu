@@ -36,10 +36,10 @@ Les réponses de Florian du 28 novembre 2026. Cette version touche la simulation
   reprennent leur poste quand le chef ne rentre plus.
 - **Par radio**, un ordre de fin et un tracé partis dans le même quart : jusqu'ici l'ordre
   l'emportait toujours. Maintenant, un tracé qui finit au port, envoyé après l'ordre, le
-  retire de la liste « Ordres en route » ; un ordre envoyé après le tracé tient, même si le
-  tracé est redessiné ensuite. L'ordre retiré ne revient pas si le tracé est annulé ou
-  refusé à la relève : la liste montre ce qui attend. Il en va de même quand l'un des deux
-  passe au projecteur d'un avion et que l'autre attend la relève.
+  retire de la liste « Ordres en route » ; un ordre envoyé après le tracé tient, même si
+  un point du tracé est déplacé ensuite. L'ordre retiré ne revient pas si le tracé est
+  annulé ou refusé à la relève : la liste montre ce qui attend. Il en va de même quand l'un
+  des deux passe au projecteur d'un avion et que l'autre attend la relève.
 - **Convoi** : rien d'autre ne change. Un ordre de fin donné après un tracé qui entrait au
   port lui fait toujours suivre ce tracé sans le chenal.
 - **Deux défauts plus anciens, trouvés en route, sont corrigés.** Un navire qui gardait le
@@ -957,7 +957,7 @@ facilite les tests et l'équilibrage.
 ## Tests
 
 ```
-npm test          # les 528 tests, environ quatre minutes
+npm test          # les 530 tests, environ quatre minutes
 npm run lint      # ESLint (outils de développement : npm ci --prefix tools)
 npm run fuzz      # 10 000 ordres au hasard par scénario, environ quatre minutes
 npm run smoke     # le jeu dans Chrome sans écran : leçons, pages, fiches, corrections, quarts, menu, interface

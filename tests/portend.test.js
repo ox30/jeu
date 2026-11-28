@@ -132,19 +132,30 @@ test('a convoy, by radio in the same watch: the one sent last wins, as with dire
   assert.deepEqual(b.c.endAction, { kind: 'stop' });
 });
 
-test('a convoy, by radio: a line sent again keeps the age of the one it replaces', () => {
+test('a convoy, by radio: a waiting line with a point moved keeps its age; a line drawn anew is the last given', () => {
   // The line into port, the end order after it, then a point of the waiting line moved (the
-  // sheet sends the line again): the order was given after that line, and stands.
+  // sheet sends the line again, and says it is an edit): the order was given after that
+  // line, and stands.
   const a = silentConvoy();
   const line = intoTheClyde(a.w);
   sendOrder(a.w, a.c, 'route', line);
   sendOrder(a.w, a.c, 'endAction', { kind: 'stop' });
-  sendOrder(a.w, a.c, 'route', line.map((q, i) => (i === 1 ? [q[0], q[1] + 3] : q)));
+  sendOrder(a.w, a.c, 'route', line.map((q, i) => (i === 1 ? [q[0], q[1] + 3] : q)), { edit: true });
   assert.deepEqual(names(a.w, a.c), ['route', 'endAction']);
   toRelief(a.w);
   run(a.w, 5);
   assert.equal(a.c.destination, null);
   assert.deepEqual(a.c.endAction, { kind: 'stop' });
+  // The same, but a line drawn anew into the port: it is the last given, and the order is
+  // given up, as with direct orders.
+  const n = silentConvoy();
+  sendOrder(n.w, n.c, 'route', [at(-12, 56.2)]);
+  sendOrder(n.w, n.c, 'endAction', { kind: 'stop' });
+  sendOrder(n.w, n.c, 'route', intoTheClyde(n.w));
+  assert.deepEqual(names(n.w, n.c), ['route']);
+  toRelief(n.w);
+  run(n.w, 5);
+  assert.equal(n.c.destination, 'clyde');
   // The end order, a line that ends at sea (the order is its end), then that line drawn
   // again into the port: the order was given before the line, and is given up.
   const b = silentConvoy();
@@ -202,6 +213,42 @@ test('an order by lamp and one waiting for the relief: the last one given counts
   run(b.w, 5);
   assert.equal(b.c.destination, null, 'the line does not go into port');
   assert.deepEqual(b.c.endAction && b.c.endAction.kind, 'hold');
+});
+
+test('an end order waiting is not given up for a line by lamp that ends at sea (as since 2.10.5)', () => {
+  // (The second relecture of 2.12.3: the line took the convoy into port by the channel it
+  // passes, because it did not know the order yet; the order waiting was dropped for that.)
+  const { w, c } = silentConvoy();
+  const line = [at(-12, 56.2), at(-8.6, 56.05), at(-7.0, 55.6)];
+  assert.equal(endsInPort(w, c, line), false, 'it ends at sea, past the entrance of the North Channel');
+  sendOrder(w, c, 'endAction', { kind: 'stop' });
+  const plane = aircraftOver(w, c);
+  const sent = sendOrder(w, c, 'route', line);
+  assert.equal(sent.via, 'lamp');
+  assert.ok(sent.ok);
+  assert.deepEqual(names(w, c), ['endAction'], 'the order still waits: it is the end of that line');
+  Object.assign(plane, { x: c.x + 3000 });
+  toRelief(w);
+  run(w, 5);
+  assert.equal(c.destination, null, 'told how its route ends, the convoy is not taken into port');
+  assert.deepEqual(c.endAction, { kind: 'stop' });
+  // The same for a convoy already on a line into port, a middle point moved by lamp.
+  const g = silentConvoy();
+  sendOrder(g.w, g.c, 'route', intoTheClyde(g.w));
+  toRelief(g.w);
+  run(g.w, 5);
+  assert.equal(g.c.destination, 'clyde');
+  sendOrder(g.w, g.c, 'endAction', { kind: 'stop' });
+  const p2 = aircraftOver(g.w, g.c);
+  const own = g.c.route.slice(0, g.c.route.length - (g.c.routeLocked || 0)).map((q, i) => (i === 0 ? [q[0], q[1] + 3] : [...q]));
+  assert.ok(own.length > 0);
+  assert.ok(sendOrder(g.w, g.c, 'editRoute', own).ok);
+  assert.deepEqual(names(g.w, g.c), ['endAction']);
+  Object.assign(p2, { x: g.c.x + 3000 });
+  toRelief(g.w);
+  run(g.w, 5);
+  assert.equal(g.c.destination, null);
+  assert.deepEqual(g.c.endAction, { kind: 'stop' });
 });
 
 test('a convoy, by radio: a line that ends at sea keeps the end order sent before it (as since 2.10.5)', () => {
@@ -342,6 +389,18 @@ test('a group: a line that follows the firth to the quay is also left at the wat
   assert.equal(b.e.state, 'atSea', 'under way to the convoy, not stopped before the land');
 });
 
+test('a group: « Rejoindre » is not refused because the convoy is, for now, up the channel of a port', () => {
+  // (What matters is a way out to the open sea from the end of what is left of the line.)
+  const { w, e, line } = groupOffLiverpool();
+  const hx = w.convoys.find((c) => c.id === 'hx55');
+  const quay = w.byId.port.get('clyde').approaches[0].points.at(-2);
+  Object.assign(hx, { x: quay[0], y: quay[1], px: quay[0], py: quay[1] });
+  routeConvoy(w, e, line);
+  assert.ok(setShipEndAction(w, e, { kind: 'escort', id: hx.id }));
+  assert.equal(e.destination, null);
+  assert.deepEqual(shipEndNow(e), { kind: 'escort', id: hx.id });
+});
+
 test('the part of a line short of the harbour: where it stops, and when there is none', () => {
   const w = makeKanalkampf();
   const liverpool = w.byId.port.get('liverpool');
@@ -447,6 +506,25 @@ test('a support group: told otherwise on the line of its leader, it stays togeth
   assert.equal(member.state, 'waiting', 'stopped with its leader, not in port and not sailing on');
   assert.ok(distance(lead.x, lead.y, member.x, member.y) < 4, 'in station');
   assert.ok(distance(member.x, member.y, liverpool.x, liverpool.y) >= w.rules.navigation.harbourKm);
+  // A member that draws a line of its own into port while it goes in with its leader is on
+  // that line from then on: not recalled, and its line is not wiped.
+  const w3 = makeKanalkampf();
+  const l3 = groupAt(w3, 'eg1', -3.75, 53.6);
+  const m3 = groupAt(w3, 'eg2', -3.78, 53.6);
+  addMember(w3, newFormation(w3, 'naval', 'eg1'), 'eg2');
+  run(w3, 30);
+  const g3 = groupOffLiverpool(w3, 'eg1');
+  run(w3, 30);
+  routeConvoy(w3, l3, g3.line);
+  run(w3, 30);
+  assert.equal(m3.homeWith, l3.id);
+  assert.ok(routeConvoy(w3, m3, [[(m3.x + g3.end[0]) / 2, (m3.y + g3.end[1]) / 2], g3.end]).ok);
+  assert.equal(m3.homeWith, null);
+  assert.equal(ownLineIntoPort(m3), true);
+  assert.ok(setShipEndAction(w3, l3, { kind: 'stop' }));
+  run(w3, 120);
+  assert.equal(ownLineIntoPort(m3), true, 'still on its own line into port');
+  assert.ok(m3.route.length > 0);
   // A member that goes home on its own account is not recalled.
   const w2 = makeKanalkampf();
   const l2 = groupAt(w2, 'eg1', -3.75, 53.6);

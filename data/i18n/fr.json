@@ -296,7 +296,8 @@
       "rosterAfter": "Ce moment tombe après la fin du planning des prochaines heures.",
       "offset": "Nombre d'heures après H0 non compris : tapez par exemple 6, 6.5 ou 6:30.",
       "endAction": "Cet ordre n'est pas possible pour ce convoi.",
-      "shipEnd": "Trop tard : le groupe est déjà dans les eaux du port."
+      "shipEnd": "Trop tard : le groupe est déjà dans les eaux du port.",
+      "shipEndNoWay": "Pas possible depuis ce tracé : la carte n'a pas de chemin de mer pour cela."
     },
     "join": "Rejoindre {convoy}",
     "leave": "Quitter le convoi",

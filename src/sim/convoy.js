@@ -941,6 +941,7 @@ export function routeConvoy(world, c, points, { keepHead = false } = {}) {
     // harbour (setShipEndAction). What it was told before is kept for its later routes: an end the
     // game gave to one line does not send the group back into that port at the end of the next.
     c.lineIntoPort = Boolean(destination);
+    c.homeWith = null; // a line of its own: no longer going in with the leader of its support group
     // A route drawn for a group with a convoy, or hunting, takes it away: it does not take
     // station again with that convoy by itself; and the hunt is over.
     if (c.state === 'escorting' || c.state === 'hunting') c.leftConvoy = c.escorting || c.huntFor;

@@ -244,9 +244,10 @@ export function sendOrder(world, u, name, ...args) {
     // (2.12.3.) The last one given counts, with an order still waiting for the relief too.
     let signalId = null;
     if (ok && world.signals && world.signals.some(mine)) {
-      if (isLine(name) && u.destination) {
-        // A line carried out now, that goes into a port: an end order waiting was given before
-        // it, and is given up.
+      if (isLine(name) && endsInPort(world, u, args[0])) {
+        // A line carried out now, that ends in the circle of a port: an end order waiting was
+        // given before it, and is given up. (Not a line that ends at sea: the order waiting
+        // is its end, and the convoy is not taken into port by the game, as since 2.10.5.)
         world.signals = world.signals.filter((s) => !(mine(s) && s.name === 'endAction'));
       } else if (name === 'endAction' && world.signals.some((s) => mine(s) && isLine(s.name))) {
         // An end order carried out now, with a line still waiting: it is the end of that line
@@ -257,10 +258,12 @@ export function sendOrder(world, u, name, ...args) {
     }
     return { ok, via, result, ...(signalId ? { signalId } : {}) };
   }
-  // (2.12.3.) A line sent again takes the place of the one waiting, and its age: an end order
-  // sent after the first of them was sent after this line.
+  // (2.12.3.) A waiting line sent again with a point moved, added or removed (the sheet says
+  // so: `{ edit: true }` after the points) takes the place of the one waiting, and its age:
+  // an end order sent after the first of them was sent after this line. A line drawn anew
+  // is a new one, and the last given.
   let since = null;
-  if (isLine(name)) for (const s of world.signals) if (mine(s) && isLine(s.name)) since = Math.min(since ?? Infinity, s.since ?? seqOf(s));
+  if (isLine(name) && args[1] && args[1].edit) for (const s of world.signals) if (mine(s) && isLine(s.name)) since = Math.min(since ?? Infinity, s.since ?? seqOf(s));
   // The same kind of order sent again replaces the one still waiting.
   const replace = ['route', 'editRoute', 'speedPct', 'boost', 'convoySpeed', 'zigzag', 'behaviour', 'pattern', 'endAction', 'position', 'home', 'join'];
   if (replace.includes(name)) world.signals = world.signals.filter((s) => !(s.unitId === u.id && s.name === name));

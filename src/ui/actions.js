@@ -533,15 +533,19 @@ export function orderEscortPattern(app, escort, pattern) {
 /** What a group does at the end of its route ("escort:hx55", "port:clyde", "hunt"...). */
 export function orderShipEnd(app, escort, value) {
   const [kind, id] = String(value).split(':');
-  let late = false;
+  let refused = null;
   for (const e of groupsOf(app, escort)) {
     const open = shipEndChoices(app.world, e).some((c) => c.kind === kind && (c.id || null) === (id || null));
     const sent = shipOrder(app, e, 'endAction', { kind, id: id || null });
     // (2.12.3.) One of its choices, refused: it goes into port by its line, and is in the
-    // waters of the harbour already. Too late.
-    if (sent.via !== 'radio' && !sent.ok && open && ownLineIntoPort(e)) late = true;
+    // waters of the harbour already (too late); or, rarely, the chart has no way from its
+    // line to what is asked.
+    if (sent.via !== 'radio' && !sent.ok && open && ownLineIntoPort(e)) {
+      const port = app.world.byId.port.get(e.destination);
+      refused = port && distance(e.x, e.y, port.x, port.y) < app.world.rules.navigation.harbourKm ? 'shipEnd' : 'shipEndNoWay';
+    }
   }
-  if (late) sheetMessage(app, t('orders.errors.shipEnd'));
+  if (refused) sheetMessage(app, t(`orders.errors.${refused}`));
   app.dirtyPanels = true;
 }
 
@@ -795,7 +799,8 @@ function applyRouteEdit(app, u, points) {
   let ok;
   if (u.kind === 'squadron') ok = setRoute(app.world, u, points);
   else {
-    const sent = shipOrder(app, u, workingRoute(app.world, u).pending || 'editRoute', points);
+    // (2.12.3: said to be an edit, so that by radio the line keeps the age of the one it replaces.)
+    const sent = shipOrder(app, u, workingRoute(app.world, u).pending || 'editRoute', points, { edit: true });
     const result = sent.result || { ok: sent.ok };
     if (!result.ok && result.at) app.flash = { x: result.at[0], y: result.at[1], until: performance.now() + 2500 };
     ok = result.ok;

@@ -574,14 +574,16 @@ export function shipEndChoices(world, e) {
   return list;
 }
 
-/** Whether the chart has a way from (x, y) to what an end order asks: that port, that convoy, or any port to go back to. */
+/**
+ * Whether the chart has a way from (x, y) to what an end order asks: into that port; or, for
+ * a convoy to meet, a stop, a course to keep or a hunt, out to the open sea (a way to another
+ * of its ports than the one its line went into, when it has another).
+ */
 function canDoFrom(world, e, choice, x, y) {
   if (choice.kind === 'port') return Boolean(homeRoute(world, { x, y }, world.byId.port.get(choice.id)));
-  if (choice.kind === 'escort') {
-    const c = world.convoys.find((v) => v.id === choice.id);
-    return Boolean(c && seaPath(world, [x, y], [c.x, c.y]));
-  }
-  return acceptingPorts(world, e).some((p) => !p.foreign && seaKmToPort(world, p, x, y) !== null);
+  const ports = acceptingPorts(world, e).filter((p) => !p.foreign);
+  const others = ports.filter((p) => p.id !== e.destination);
+  return (others.length ? others : ports).some((p) => seaKmToPort(world, p, x, y) !== null);
 }
 
 /**
