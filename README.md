@@ -24,24 +24,31 @@ Les réponses de Florian du 28 novembre 2026. Cette version touche la simulation
 
 - **Un tracé qui finit aux abords d'un port a ce port pour fin de route**, quoi qu'on ait
   dit au navire avant. Un autre ordre de fin, donné ensuite à la main (un autre port, un
-  convoi à rejoindre, un arrêt), prend sa place. La règle est la même pour un convoi et pour
-  un groupe d'escorte, en direct et par radio : c'est le dernier donné qui compte.
+  convoi à rejoindre, un arrêt), prend sa place. La règle vaut pour un convoi et pour un
+  groupe d'escorte, en direct et par radio : c'est le dernier donné qui compte.
 - **Groupe d'escorte** : la liste « En fin de tracé » de sa fiche reste affichée quand son
   tracé entre au port, et montre « Entrer au port : … ». Avant, elle disparaissait, et rien
-  ne permettait de changer d'avis. Cette fin vaut pour ce tracé seulement : au tracé
-  suivant, le groupe retrouve la fin qu'on lui avait dite. Avec un autre choix, le groupe
-  suit son tracé sans entrer au port, aussi loin que la carte a de la mer, puis fait ce
-  qu'on lui a dit : devant Liverpool, au bout du trait ; dans l'estuaire de la Clyde, que
-  la carte ne connaît que par son chenal, à 20 km du port. Là où la carte n'a plus de mer,
-  il est trop tard, et la fiche le dit.
+  ne permettait de changer d'avis. Cette fin vaut pour ce tracé seulement : ensuite, la
+  liste revient au choix d'avant. Avec un autre choix, le groupe suit son tracé jusqu'aux
+  eaux du port, à 20 km, sans y entrer, puis fait ce qu'on lui a dit. Une fois dans ces
+  eaux, il est trop tard, et la fiche le dit.
+- **Groupe de soutien** : ses groupes restent ensemble. Ceux qui rentraient avec leur chef
+  reprennent leur poste quand le chef ne rentre plus.
 - **Par radio**, un ordre de fin et un tracé partis dans le même quart : jusqu'ici l'ordre
-  l'emportait toujours. Maintenant, un tracé qui finit au port, envoyé après l'ordre,
-  l'annule ; un ordre envoyé après le tracé tient.
+  l'emportait toujours. Maintenant, un tracé qui finit au port, envoyé après l'ordre, le
+  retire de la liste « Ordres en route » ; un ordre envoyé après le tracé tient, même si le
+  tracé est redessiné ensuite. L'ordre retiré ne revient pas si le tracé est annulé ou
+  refusé à la relève : la liste montre ce qui attend. Il en va de même quand l'un des deux
+  passe au projecteur d'un avion et que l'autre attend la relève.
 - **Convoi** : rien d'autre ne change. Un ordre de fin donné après un tracé qui entrait au
-  port lui fait toujours quitter ce tracé à l'entrée du chenal.
+  port lui fait toujours suivre ce tracé sans le chenal.
+- **Deux défauts plus anciens, trouvés en route, sont corrigés.** Un navire qui gardait le
+  cap à moins de 20 km d'un port traversait la terre et y restait : il s'arrête maintenant
+  devant la côte. Et quand le chef d'un groupe de soutien s'arrêtait au bout de son tracé,
+  les autres groupes continuaient seuls, droit devant : ils s'arrêtent avec lui.
 - **Le cercle des abords d'un aérodrome est une ellipse**, comme celui d'un port : son bord
   est à 12 km tout autour, en vraie distance. Le rond d'avant laissait dehors jusqu'à un
-  sixième de la zone, d'est en ouest, dans le nord de la carte.
+  septième de la zone, d'est en ouest, dans le nord de la carte.
 
 ## Nouveautés de la 2.12.2 : les abords d'un aérodrome
 
@@ -950,7 +957,7 @@ facilite les tests et l'équilibrage.
 ## Tests
 
 ```
-npm test          # les 519 tests, environ quatre minutes
+npm test          # les 528 tests, environ quatre minutes
 npm run lint      # ESLint (outils de développement : npm ci --prefix tools)
 npm run fuzz      # 10 000 ordres au hasard par scénario, environ quatre minutes
 npm run smoke     # le jeu dans Chrome sans écran : leçons, pages, fiches, corrections, quarts, menu, interface
@@ -986,14 +993,16 @@ Le filet du M2.7 :
   chaque page et chaque sorte de fiche s'ouvre dans chaque scénario, et les corrections du
   M2.7 sont rejouées (plaques empilées, touches d'un clavier AZERTY, bilan de fin, briefing
   de campagne, garde-fou sur une erreur provoquée).
-- Les tests de la 2.12.3 : un tracé qui finit au port et un ordre de fin, donnés dans un
-  sens puis dans l'autre, en direct et par radio, pour un convoi et pour un groupe
-  (`tests/portend.test.js`) ; le bord dessiné des abords d'un aérodrome est le bord de la
-  zone (`tests/camera.test.js`). L'essai de fumée lit « Entrer au port » dans la fiche d'un
+- Les tests de la 2.12.3 (`tests/portend.test.js`) : un tracé qui finit au port et un ordre
+  de fin, donnés dans un sens puis dans l'autre, en direct, par radio et au projecteur,
+  pour un convoi et pour un groupe ; un tracé redessiné ; un tracé qui suit l'estuaire de
+  la Clyde jusqu'au quai ; « Garder le cap » près d'un port ; un groupe de soutien ; un
+  groupe encore au port. Le bord dessiné des abords d'un aérodrome est le bord de la zone
+  (`tests/camera.test.js`). L'essai de fumée lit « Entrer au port » dans la fiche d'un
   groupe dont le tracé entre à la Clyde, choisit autre chose, puis essaie trop tard et lit
-  « Trop tard ». Le singe trace des lignes qui finissent au port, donne aussitôt un autre
-  ordre de fin une fois sur deux, et vérifie qu'un groupe qui entre au port par son tracé
-  en garde le dernier pas (`tools/bot/monkey.mjs`).
+  « Trop tard ». Le singe trace des lignes qui finissent au port, en direct et par radio,
+  donne un autre ordre de fin une fois sur deux, et vérifie qu'un groupe qui entre au port
+  par son tracé en garde le dernier pas (`tools/bot/monkey.mjs`).
 - Les tests de la 2.12.2 : l'aide dit ce que sont les abords d'un aérodrome, avec le
   chiffre des règles, et la rubrique « Fin de route d'un convoi » dit ce que fait un tracé
   qui finit aux abords d'un port, avec ou sans ordre de fin (`tests/help.test.js`). L'essai

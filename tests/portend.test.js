@@ -7,12 +7,14 @@ import assert from 'node:assert/strict';
 import { data, makeKanalkampf, makeWorld, run, runTo } from './helpers.js';
 import { setDictionary } from '../src/core/i18n.js';
 import { distance, project } from '../src/sim/geo.js';
-import { endsInPort, routeConvoy } from '../src/sim/convoy.js';
+import { endsInPort, planExit, routeConvoy } from '../src/sim/convoy.js';
 import { escortHome, joinConvoy } from '../src/sim/orders.js';
 import { endHunt, startHunt } from '../src/sim/asw.js';
 import { ownLineIntoPort, setShipEndAction, shipEndNow, shipEndOpen } from '../src/sim/naval.js';
-import { orderChannel, pendingOrders, sendOrder } from '../src/sim/comms.js';
-import { seaPart, seaPath } from '../src/sim/searoute.js';
+import { cancelOrder, orderChannel, pendingOrders, sendOrder } from '../src/sim/comms.js';
+import { seaPath, shortOfHarbour } from '../src/sim/searoute.js';
+import { addMember, newFormation } from '../src/sim/formations.js';
+import { editShipRoute } from '../src/sim/orders.js';
 import { fillMissingFields } from '../src/sim/entities.js';
 import { restore, snapshot } from '../src/save/game.js';
 
@@ -75,9 +77,14 @@ test('a line is known to end in the circle of a port, for the ports that take th
   assert.equal(endsInPort(w, c, [at(-12, 56.2), [clyde.x, clyde.y + (km - 1)]]), true);
   assert.equal(endsInPort(w, c, [at(-12, 56.2), [clyde.x, clyde.y + (km + 1)]]), false);
   assert.equal(endsInPort(w, c, []), false);
-  // Southampton takes the coastal convoy, not this one.
-  const soton = w.byId.port.get('southampton');
-  if (soton) assert.equal(endsInPort(w, c, [[soton.x, soton.y]]), false);
+  // For the ports that take the ship: Dover takes no escort group, Liverpool does.
+  const k = makeKanalkampf();
+  const e = k.escorts.find((x) => x.id === 'eg1');
+  const dover = k.byId.port.get('dover');
+  const liverpool = k.byId.port.get('liverpool');
+  assert.ok(dover && liverpool);
+  assert.equal(endsInPort(k, e, [[dover.x, dover.y]]), false);
+  assert.equal(endsInPort(k, e, [[liverpool.x, liverpool.y]]), true);
 });
 
 test('a convoy, direct orders: the line into the port wins over an order given before, and yields to one given after', () => {
@@ -123,6 +130,78 @@ test('a convoy, by radio in the same watch: the one sent last wins, as with dire
   run(b.w, 5);
   assert.equal(b.c.destination, null);
   assert.deepEqual(b.c.endAction, { kind: 'stop' });
+});
+
+test('a convoy, by radio: a line sent again keeps the age of the one it replaces', () => {
+  // The line into port, the end order after it, then a point of the waiting line moved (the
+  // sheet sends the line again): the order was given after that line, and stands.
+  const a = silentConvoy();
+  const line = intoTheClyde(a.w);
+  sendOrder(a.w, a.c, 'route', line);
+  sendOrder(a.w, a.c, 'endAction', { kind: 'stop' });
+  sendOrder(a.w, a.c, 'route', line.map((q, i) => (i === 1 ? [q[0], q[1] + 3] : q)));
+  assert.deepEqual(names(a.w, a.c), ['route', 'endAction']);
+  toRelief(a.w);
+  run(a.w, 5);
+  assert.equal(a.c.destination, null);
+  assert.deepEqual(a.c.endAction, { kind: 'stop' });
+  // The end order, a line that ends at sea (the order is its end), then that line drawn
+  // again into the port: the order was given before the line, and is given up.
+  const b = silentConvoy();
+  sendOrder(b.w, b.c, 'endAction', { kind: 'stop' });
+  sendOrder(b.w, b.c, 'route', [at(-12, 56.2)]);
+  assert.deepEqual(names(b.w, b.c), ['route', 'endAction']);
+  sendOrder(b.w, b.c, 'route', intoTheClyde(b.w));
+  assert.deepEqual(names(b.w, b.c), ['route']);
+  toRelief(b.w);
+  run(b.w, 5);
+  assert.equal(b.c.destination, 'clyde');
+});
+
+test('by radio, the order given up does not come back if the line is cancelled: the list of orders on their way says so', () => {
+  const { w, c } = silentConvoy();
+  sendOrder(w, c, 'endAction', { kind: 'stop' });
+  const sent = sendOrder(w, c, 'route', intoTheClyde(w));
+  assert.deepEqual(names(w, c), ['route'], 'the end order no longer waits');
+  assert.ok(cancelOrder(w, sent.signalId));
+  assert.deepEqual(names(w, c), []);
+});
+
+/** One of our aircraft over the ship: its orders go by lamp, at once. */
+function aircraftOver(w, u) {
+  const s = w.squadrons.find((x) => x.aircraft > 0);
+  Object.assign(s, { state: 'airborne', x: u.x + 2, y: u.y + 2 });
+  assert.equal(orderChannel(w, u), 'lamp');
+  return s;
+}
+
+test('an order by lamp and one waiting for the relief: the last one given counts there too', () => {
+  // « S'arrêter » waits for the relief; an aircraft arrives; the line into port goes by lamp.
+  const a = silentConvoy();
+  sendOrder(a.w, a.c, 'endAction', { kind: 'stop' });
+  const plane = aircraftOver(a.w, a.c);
+  const sent = sendOrder(a.w, a.c, 'route', intoTheClyde(a.w));
+  assert.equal(sent.via, 'lamp');
+  assert.ok(sent.ok);
+  assert.equal(a.c.destination, 'clyde');
+  assert.deepEqual(names(a.w, a.c), [], 'the end order given before the line no longer waits');
+  Object.assign(plane, { x: a.c.x + 3000 });
+  run(a.w, 4 * H + 60);
+  assert.equal(a.c.destination, 'clyde', 'and does not undo the line at the relief');
+  // The line into port waits for the relief; an aircraft arrives; « Garder le cap » goes by lamp.
+  const b = silentConvoy();
+  sendOrder(b.w, b.c, 'route', intoTheClyde(b.w));
+  const other = aircraftOver(b.w, b.c);
+  const end = sendOrder(b.w, b.c, 'endAction', { kind: 'hold' });
+  assert.equal(end.via, 'lamp');
+  assert.ok(end.ok);
+  assert.deepEqual(names(b.w, b.c), ['route', 'endAction'], 'it waits after the line too: it is the end of that line');
+  assert.ok(end.signalId, 'the sheet is told which, so as not to cancel it');
+  Object.assign(other, { x: b.c.x + 3000 });
+  toRelief(b.w);
+  run(b.w, 5);
+  assert.equal(b.c.destination, null, 'the line does not go into port');
+  assert.deepEqual(b.c.endAction && b.c.endAction.kind, 'hold');
 });
 
 test('a convoy, by radio: a line that ends at sea keeps the end order sent before it (as since 2.10.5)', () => {
@@ -178,27 +257,42 @@ test('a group: the port of one line is not the end of the next', () => {
   assert.deepEqual(shipEndNow(g.e), { kind: 'stop' }, 'in port, told nothing: a stop at the end of its next route, not the Clyde again');
 });
 
-test('a group: told otherwise after the line, it follows the line as far as the chart has sea, and does that there', () => {
-  // « Rejoindre HX 55 »: the step into the port goes; the line stays, as far up the Firth of
-  // Clyde as the chart has sea (it knows the head of the firth only by its channel).
+/** Seconds out of `seconds` that the group spends on the land of the chart, run second by second. */
+function secondsOnLand(w, e, seconds, stop = () => false) {
+  let n = 0;
+  for (let i = 0; i < seconds && !stop(); i++) {
+    run(w, 1);
+    if (e.state !== 'refit' && e.state !== 'inPort' && w.terrain.isLand(e.x, e.y)) n++;
+  }
+  return n;
+}
+
+test('a group: told otherwise after the line, it follows the line up to the waters of the harbour, and does that there', () => {
+  // « Rejoindre HX 55 »: the step into the port goes; the line stays, short of the harbour.
   const a = groupOffTheClyde();
   routeConvoy(a.w, a.e, a.line);
   const before = a.e.routeVersion;
-  const open = seaPart(a.w, [a.e.x, a.e.y], a.line);
-  assert.ok(open.length > 0, 'the line starts in the open sea');
+  const km = a.w.rules.navigation.harbourKm;
   assert.ok(setShipEndAction(a.w, a.e, { kind: 'escort', id: a.hx.id }));
   assert.equal(a.e.destination, null);
   assert.equal(a.e.homeward, false);
   assert.equal(a.e.lineIntoPort, false);
   assert.equal(a.e.routeLocked, 0);
-  assert.deepEqual(a.e.route, open, 'the line as it was drawn, as far as it keeps to the open sea');
+  const last = a.e.route[a.e.route.length - 1];
+  const far = distance(last[0], last[1], a.clyde.x, a.clyde.y);
+  assert.ok(far >= km && far < km + 3, `the line ends at the waters of the harbour: ${far.toFixed(1)} km`);
+  assert.equal(a.w.terrain.isLand(last[0], last[1]), false);
+  // (On the line as drawn: the same bearing from the group as its first point.)
+  const [fx, fy] = a.line[0];
+  const cross = (last[0] - a.e.x) * (fy - a.e.y) - (last[1] - a.e.y) * (fx - a.e.x);
+  assert.ok(Math.abs(cross) < 1, 'on the line as it was drawn');
   assert.ok(!a.w.terrain.findLandOnRoute([[a.e.x, a.e.y], ...a.e.route], 0, 0, 1), 'never over the land of the chart');
   assert.ok(a.e.routeVersion > before, 'a new routing');
   assert.deepEqual(a.e.endAction, { kind: 'escort', id: a.hx.id });
-  run(a.w, 3 * H, () => a.e.joinTarget === a.hx.id);
+  assert.equal(secondsOnLand(a.w, a.e, 3 * H, () => a.e.joinTarget === a.hx.id), 0);
   assert.equal(a.e.joinTarget, a.hx.id, 'off to meet the convoy from the end of its line');
-  assert.notEqual(a.e.state, 'refit');
-  // « S'arrêter »: it stops where the open sea ends, and does not go in.
+  assert.equal(secondsOnLand(a.w, a.e, 2 * H), 0, 'and by sea');
+  // « S'arrêter »: it stops there, and does not go in.
   const b = groupOffTheClyde();
   routeConvoy(b.w, b.e, b.line);
   assert.ok(setShipEndAction(b.w, b.e, { kind: 'stop' }));
@@ -206,9 +300,9 @@ test('a group: told otherwise after the line, it follows the line as far as the 
   run(b.w, 3 * H, (ev) => ev.type === 'convoyWaiting');
   assert.equal(b.e.state, 'waiting');
   assert.ok(distance(b.e.x, b.e.y, end[0], end[1]) < 1, 'at the end of what is left of its line');
-  assert.equal(b.w.terrain.isLand(b.e.x, b.e.y), false, 'in the open sea');
-  // Another port: into that one, from there. (From the head of the firth there is no way to
-  // Liverpool by sea on the chart: the group would have gone into the Clyde all the same.)
+  assert.equal(b.w.terrain.isLand(b.e.x, b.e.y), false, 'at sea');
+  assert.ok(distance(b.e.x, b.e.y, b.clyde.x, b.clyde.y) >= km, 'outside the waters of the harbour');
+  // Another port: into that one, from there.
   const d = groupOffTheClyde();
   routeConvoy(d.w, d.e, d.line);
   assert.ok(setShipEndAction(d.w, d.e, { kind: 'port', id: 'liverpool' }));
@@ -217,13 +311,68 @@ test('a group: told otherwise after the line, it follows the line as far as the 
   assert.equal(d.e.destination, 'liverpool');
   assert.equal(d.e.homeward, true);
   assert.equal(d.e.lineIntoPort, false, 'on its way by the end order now, not by a line');
-  assert.notEqual(d.e.state, 'refit', 'not in the Clyde');
+  assert.equal(secondsOnLand(d.w, d.e, 16 * H, () => d.e.state === 'refit'), 0);
+  assert.equal(d.e.portId, 'liverpool', 'in Liverpool, not in the Clyde');
 });
 
-test('a group: off a port on the open sea, told otherwise, it goes to the end of the line it drew', () => {
-  // Liverpool Bay: the line ends 8 km from the port, in its circle, on the sea of the chart.
+test('a group: a line that follows the firth to the quay is also left at the waters of the harbour', () => {
+  // (The relecture of 2.12.3: kept whole, this line ended 2 km from the Clyde, where the chart
+  // has no way out: « Entrer au port : Liverpool » went into the Clyde, and « Rejoindre » ran
+  // the group ashore.)
+  const firth = () => {
+    const w = makeKanalkampf();
+    const e = groupAt(w, 'eg1', -5.0, 55.6);
+    const p = w.byId.port.get('clyde');
+    const line = [[p.x - 14, p.y - 22], [p.x - 11, p.y - 11], [p.x - 10, p.y - 3], [p.x - 7, p.y + 2], [p.x - 3, p.y + 1.5], [p.x + 2, p.y + 1]];
+    assert.ok(line.every(([x, y]) => !w.terrain.isLand(x, y)), 'the whole line on the sea of the chart');
+    assert.ok(routeConvoy(w, e, line).ok);
+    assert.equal(e.destination, 'clyde');
+    return { w, e, p, hx: w.convoys.find((c) => c.id === 'hx55') };
+  };
+  const a = firth();
+  assert.ok(setShipEndAction(a.w, a.e, { kind: 'port', id: 'liverpool' }));
+  const last = a.e.route[a.e.route.length - 1];
+  assert.ok(distance(last[0], last[1], a.p.x, a.p.y) >= a.w.rules.navigation.harbourKm);
+  assert.equal(secondsOnLand(a.w, a.e, 16 * H, () => a.e.state === 'refit'), 0);
+  assert.equal(a.e.portId, 'liverpool', 'the port it was told, not the nearest');
+  const b = firth();
+  assert.ok(setShipEndAction(b.w, b.e, { kind: 'escort', id: b.hx.id }));
+  assert.equal(secondsOnLand(b.w, b.e, 4 * H), 0);
+  assert.equal(b.e.joinTarget, b.hx.id);
+  assert.equal(b.e.state, 'atSea', 'under way to the convoy, not stopped before the land');
+});
+
+test('the part of a line short of the harbour: where it stops, and when there is none', () => {
   const w = makeKanalkampf();
-  const e = groupAt(w, 'eg1', -3.75, 53.6);
+  const liverpool = w.byId.port.get('liverpool');
+  const from = at(-3.75, 53.6);
+  const d0 = distance(from[0], from[1], liverpool.x, liverpool.y);
+  const toward = (km) => [from[0] + (liverpool.x - from[0]) * (1 - km / d0), from[1] + (liverpool.y - from[1]) * (1 - km / d0)];
+  // A line that stops outside: all of it.
+  assert.deepEqual(shortOfHarbour(w, from, [toward(40), toward(30)], liverpool, 20, 45), [toward(40), toward(30)]);
+  // One that goes on to 5 km: its points outside, then the last place more than 20 km out.
+  const kept = shortOfHarbour(w, from, [toward(40), toward(5)], liverpool, 20, 45);
+  assert.equal(kept.length, 2);
+  assert.deepEqual(kept[0], toward(40));
+  const far = distance(kept[1][0], kept[1][1], liverpool.x, liverpool.y);
+  assert.ok(far >= 20 && far < 21.6, `${far}`);
+  // Its first step already inside: nothing of it, and the ship is still outside.
+  assert.deepEqual(shortOfHarbour(w, toward(20.5), [toward(5)], liverpool, 20, 45), []);
+  // The ship inside already: none.
+  assert.equal(shortOfHarbour(w, toward(19), [toward(5)], liverpool, 20, 45), null);
+  // Land counts within the margin of the harbour only: farther out the line was checked when drawn.
+  const inland = at(-2.2, 53.5); // 50 km east of Liverpool, ashore
+  assert.equal(w.terrain.isLand(inland[0], inland[1]), true);
+  assert.ok(distance(inland[0], inland[1], liverpool.x, liverpool.y) > 45);
+  assert.deepEqual(shortOfHarbour(w, inland, [[inland[0] + 10, inland[1]]], liverpool, 20, 45), [[inland[0] + 10, inland[1]]]);
+  const ashore = at(-2.6, 53.42); // 25 km east of Liverpool, ashore, within the margin
+  assert.equal(w.terrain.isLand(ashore[0], ashore[1]), true);
+  assert.equal(shortOfHarbour(w, ashore, [[ashore[0] + 10, ashore[1]]], liverpool, 20, 45), null);
+});
+
+/** EG 1 in Liverpool Bay, 54 km from the port, and a line of two points to 8 km from it, on the sea of the chart. */
+function groupOffLiverpool(w = makeKanalkampf(), id = 'eg1') {
+  const e = groupAt(w, id, -3.75, 53.6);
   const liverpool = w.byId.port.get('liverpool');
   let end = null;
   for (let i = 0; i < 48 && !end; i++) {
@@ -232,20 +381,105 @@ test('a group: off a port on the open sea, told otherwise, it goes to the end of
     if (!w.terrain.isLand(p[0], p[1]) && !w.terrain.findLandOnRoute([[e.x, e.y], p], 0, 0, 1)) end = p;
   }
   assert.ok(end, 'a point of the circle of Liverpool in sight of the group by sea');
-  const line = [[(e.x + end[0]) / 2, (e.y + end[1]) / 2], end];
+  return { w, e, liverpool, end, line: [[(e.x + end[0]) / 2, (e.y + end[1]) / 2], end] };
+}
+
+test('a group: off a port on the open sea too, told otherwise, it stops at the waters of the harbour', () => {
+  const { w, e, liverpool, line } = groupOffLiverpool();
+  const km = w.rules.navigation.harbourKm;
   assert.ok(routeConvoy(w, e, line).ok);
   assert.equal(e.destination, 'liverpool');
   assert.deepEqual(shipEndNow(e), { kind: 'port', id: 'liverpool' });
   assert.ok(setShipEndAction(w, e, { kind: 'stop' }));
-  assert.deepEqual(e.route, line, 'the whole line, without the step into port');
   assert.equal(e.destination, null);
+  assert.deepEqual(e.route[0], line[0], 'its points outside are kept');
   run(w, 4 * H, (ev) => ev.type === 'convoyWaiting');
   assert.equal(e.state, 'waiting');
-  assert.ok(distance(e.x, e.y, end[0], end[1]) < 1, 'at the end of the line as drawn');
-  assert.ok(distance(e.x, e.y, liverpool.x, liverpool.y) < w.rules.navigation.portBubbleKm, 'in the circle of the port, and not in the port');
+  const far = distance(e.x, e.y, liverpool.x, liverpool.y);
+  assert.ok(far >= km && far < km + 2, `at the waters of the harbour, not at the end drawn 8 km from the port: ${far.toFixed(1)} km`);
+  // A point of that line moved afterwards does not bring the port back: the line ends outside the circle.
+  const g = groupOffLiverpool();
+  routeConvoy(g.w, g.e, g.line);
+  setShipEndAction(g.w, g.e, { kind: 'stop' });
+  const moved = g.e.route.map((p, i) => (i === 0 ? [p[0], p[1] + 2] : [...p]));
+  assert.ok(editShipRoute(g.w, g.e, moved).ok);
+  assert.equal(g.e.destination, null);
+  assert.equal(ownLineIntoPort(g.e), false);
+  assert.deepEqual(shipEndNow(g.e), { kind: 'stop' });
 });
 
-test('a group: the same port chosen again changes nothing; with only the step into port left, it is too late', () => {
+test('a group: « Garder le cap » near a port stops before the coast, and the group can be routed again', () => {
+  // (Before 2.12.3 a ship that kept its course within 20 km of a port crossed the land.)
+  const { w, e, liverpool, line } = groupOffLiverpool();
+  routeConvoy(w, e, line);
+  assert.ok(setShipEndAction(w, e, { kind: 'hold' }));
+  assert.equal(secondsOnLand(w, e, 5 * H), 0);
+  assert.equal(e.state, 'waiting', 'stopped before the coast');
+  assert.equal(w.terrain.isLand(e.x, e.y), false);
+  assert.ok(escortHome(w, e, 'liverpool'));
+  assert.ok(e.route.length > 0, 'a way home from there');
+  run(w, 6 * H, (ev) => ev.type === 'escortInPort');
+  assert.equal(e.portId, 'liverpool');
+  assert.ok(e.state === 'refit' || e.state === 'inPort');
+  assert.ok(distance(e.x, e.y, liverpool.x, liverpool.y) < 1);
+});
+
+test('a support group: told otherwise on the line of its leader, it stays together', () => {
+  const w = makeKanalkampf();
+  const lead = groupAt(w, 'eg1', -3.75, 53.6);
+  const member = groupAt(w, 'eg2', -3.78, 53.6);
+  const f = newFormation(w, 'naval', 'eg1');
+  assert.ok(addMember(w, f, 'eg2'));
+  run(w, 30);
+  const { line, liverpool } = groupOffLiverpool(w, 'eg1');
+  run(w, 30);
+  assert.ok(routeConvoy(w, lead, line).ok);
+  run(w, 30);
+  assert.equal(member.homeward, true, 'the leader goes into port: the member too');
+  assert.equal(member.homeWith, lead.id);
+  // What the sheet does: the order to every group of the support group.
+  for (const e of [lead, member]) assert.ok(sendOrder(w, e, 'endAction', { kind: 'stop' }).ok);
+  run(w, 60);
+  assert.equal(member.homeward, false, 'recalled: the leader no longer goes in');
+  assert.equal(member.followEscort, lead.id);
+  run(w, 5 * H);
+  assert.equal(lead.state, 'waiting');
+  assert.equal(member.state, 'waiting', 'stopped with its leader, not in port and not sailing on');
+  assert.ok(distance(lead.x, lead.y, member.x, member.y) < 4, 'in station');
+  assert.ok(distance(member.x, member.y, liverpool.x, liverpool.y) >= w.rules.navigation.harbourKm);
+  // A member that goes home on its own account is not recalled.
+  const w2 = makeKanalkampf();
+  const l2 = groupAt(w2, 'eg1', -3.75, 53.6);
+  const m2 = groupAt(w2, 'eg2', -3.78, 53.6);
+  addMember(w2, newFormation(w2, 'naval', 'eg1'), 'eg2');
+  run(w2, 30);
+  assert.ok(escortHome(w2, m2, 'liverpool'));
+  assert.equal(m2.homeWith, null);
+  run(w2, 120);
+  assert.equal(m2.homeward, true);
+  assert.equal(l2.homeward, false);
+});
+
+test('a support group: when its leader stops at the end of a line, a member in station stops too', () => {
+  // (An older fault, found on the way: the member sailed on along its course, alone.)
+  const w = makeKanalkampf();
+  const lead = groupAt(w, 'eg1', -5.5, 53.9);
+  const member = groupAt(w, 'eg2', -5.53, 53.9);
+  addMember(w, newFormation(w, 'naval', 'eg1'), 'eg2');
+  run(w, 60);
+  assert.ok(routeConvoy(w, lead, [[lead.x + 30, lead.y]]).ok);
+  run(w, 4 * H);
+  assert.equal(lead.state, 'waiting');
+  assert.equal(member.state, 'waiting');
+  assert.ok(distance(lead.x, lead.y, member.x, member.y) < 4);
+  // A new line for the leader: the member follows again.
+  assert.ok(routeConvoy(w, lead, [[lead.x + 30, lead.y]]).ok);
+  run(w, 120);
+  assert.equal(member.state, 'atSea');
+  assert.equal(member.followEscort, lead.id);
+});
+
+test('a group: the same port chosen again changes nothing; in the waters of the harbour it is too late', () => {
   const { w, e, line } = groupOffTheClyde();
   routeConvoy(w, e, line);
   const route = e.route.map((p) => [...p]);
@@ -255,23 +489,48 @@ test('a group: the same port chosen again changes nothing; with only the step in
   assert.equal(e.homeward, true);
   assert.equal(e.destination, 'clyde');
   assert.deepEqual(e.endAction, told, 'the port of the line is not kept as an order for later');
-  // Where the chart has no sea (the end of its line, 7 km from the port, up the firth): too late.
+  // At the end of its line, 7 km from the port: too late.
   const [x, y] = line[line.length - 1];
-  assert.equal(w.terrain.isLand(x, y), true, 'the chart has no open sea there');
   Object.assign(e, { x, y, px: x, py: y, route: e.route.slice(-1) });
   assert.equal(shipEndOpen(e), false, 'only the step into the port is left');
   assert.equal(setShipEndAction(w, e, { kind: 'stop' }), false);
   assert.equal(e.homeward, true);
   assert.equal(e.destination, 'clyde');
   assert.deepEqual(shipEndNow(e), { kind: 'port', id: 'clyde' });
-  // The same with a point of its line still ahead: the order is refused, nothing changes.
-  const g = groupOffTheClyde();
-  routeConvoy(g.w, g.e, g.line);
-  Object.assign(g.e, { x, y, px: x, py: y });
-  const kept = g.e.route.map((p) => [...p]);
-  assert.equal(setShipEndAction(g.w, g.e, { kind: 'stop' }), false);
-  assert.deepEqual(g.e.route, kept);
-  assert.equal(g.e.homeward, true);
+  // Off Liverpool, on open water all the way: refused from 20 km in, whatever is left of the line.
+  const km = w.rules.navigation.harbourKm;
+  const along = (g, far) => {
+    const d0 = distance(g.e.x, g.e.y, g.liverpool.x, g.liverpool.y);
+    const [ex, ey] = g.end;
+    // (A place on the last part of the line, `far` km from the port, found by halving.)
+    let lo = 0;
+    let hi = 1;
+    const [mx, my] = g.line[0];
+    for (let i = 0; i < 40; i++) {
+      const f = (lo + hi) / 2;
+      if (distance(mx + (ex - mx) * f, my + (ey - my) * f, g.liverpool.x, g.liverpool.y) > far) lo = f;
+      else hi = f;
+    }
+    assert.ok(d0 > far);
+    return [mx + (ex - mx) * lo, my + (ey - my) * lo];
+  };
+  const inside = groupOffLiverpool();
+  routeConvoy(inside.w, inside.e, inside.line);
+  const [ix, iy] = along(inside, km - 0.5);
+  Object.assign(inside.e, { x: ix, y: iy, px: ix, py: iy, route: inside.e.route.slice(1) });
+  assert.equal(inside.w.terrain.isLand(ix, iy), false, 'on open water');
+  assert.equal(setShipEndAction(inside.w, inside.e, { kind: 'stop' }), false, 'in the waters of the harbour: too late');
+  assert.equal(inside.e.destination, 'liverpool');
+  // Just outside, with nothing of its line left outside: it does it where it is.
+  const edge = groupOffLiverpool();
+  routeConvoy(edge.w, edge.e, edge.line);
+  const [ox, oy] = along(edge, km + 0.5);
+  Object.assign(edge.e, { x: ox, y: oy, px: ox, py: oy, route: edge.e.route.slice(1) });
+  assert.ok(setShipEndAction(edge.w, edge.e, { kind: 'stop' }));
+  assert.equal(edge.e.destination, null);
+  run(edge.w, 600);
+  assert.equal(edge.e.state, 'waiting');
+  assert.ok(distance(edge.e.x, edge.e.y, ox, oy) < 2, 'where it was');
 });
 
 test('a group ordered home is not on a line of its own: its end order is not offered, and changes nothing of its way', () => {
@@ -310,15 +569,51 @@ test('a group on its line into port, away on a hunt: what it is told is kept for
   assert.equal(shipEndOpen(e), false);
 });
 
-test('a line prepared in port into the circle of another goes when the group is sent to a convoy', () => {
+/** EG 1 still in Liverpool: its way out by the North Channel, then a line up the firth into the circle of the Clyde. */
+function preparedInPort() {
   const w = makeKanalkampf();
   const e = w.escorts.find((x) => x.id === 'eg1');
-  const hx = w.convoys.find((c) => c.id === 'hx55');
+  const p = w.byId.port.get('clyde');
   assert.equal(e.state, 'inPort');
-  Object.assign(e, { homeward: true, lineIntoPort: true, destination: 'clyde' });
+  assert.ok(planExit(w, e, "Nord de l'Irlande").ok);
+  const first = at(-6.2, 55.45);
+  const firth = [[p.x - 14, p.y - 22], [p.x - 11, p.y - 11], [p.x - 10, p.y - 3], [p.x - 7, p.y + 2], [p.x - 3, p.y + 1.5], [p.x + 2, p.y + 1]];
+  const way = seaPath(w, first, firth[0]) || [];
+  assert.ok(routeConvoy(w, e, [first, ...way, ...firth.slice(1)]).ok);
+  return { w, e, p, hx: w.convoys.find((c) => c.id === 'hx55') };
+}
+
+test('a group still in port: the line it prepares into the circle of another port, and another end', () => {
+  const { w, e, p } = preparedInPort();
+  assert.equal(e.state, 'inPort');
+  assert.ok(e.routeHead > 0, 'its way out comes first');
+  assert.equal(e.destination, 'clyde');
+  assert.equal(ownLineIntoPort(e), true);
+  assert.equal(shipEndOpen(e), true);
+  assert.deepEqual(shipEndNow(e), { kind: 'port', id: 'clyde' });
+  const head = e.routeHead;
+  const wayOut = e.route.slice(0, head).map((q) => [...q]);
+  assert.ok(setShipEndAction(w, e, { kind: 'stop' }));
+  assert.equal(e.routeHead, head, 'the way out is kept');
+  assert.deepEqual(e.route.slice(0, head), wayOut);
+  assert.ok(e.route.length > head, 'and the line after it, short of the harbour');
+  const last = e.route[e.route.length - 1];
+  assert.ok(distance(last[0], last[1], p.x, p.y) >= w.rules.navigation.harbourKm);
+  assert.equal(e.destination, null);
+  assert.deepEqual(shipEndNow(e), { kind: 'stop' });
+  // Another way out chosen afterwards does not bring the port back.
+  assert.ok(planExit(w, e, 'Canal Saint-Georges').ok);
+  assert.equal(e.destination, null);
+  assert.deepEqual(shipEndNow(e), { kind: 'stop' });
+});
+
+test('a group still in port, sent to a convoy: the line it had prepared into a port is gone', () => {
+  const { w, e, hx } = preparedInPort();
+  assert.equal(ownLineIntoPort(e), true);
   assert.ok(joinConvoy(w, e, hx.id));
   assert.equal(e.lineIntoPort, false);
   assert.equal(ownLineIntoPort(e), false);
+  assert.equal(e.destination, null);
   assert.deepEqual(shipEndNow(e), e.endAction);
 });
 
@@ -370,7 +665,9 @@ test('the line of a group into port is kept in a save; a save made before 2.12.3
   // An earlier save: the field is not there, and the group goes home as it did.
   const old = { ...again };
   delete old.lineIntoPort;
+  delete old.homeWith;
   fillMissingFields('escort', old, back);
   assert.equal(old.lineIntoPort, false);
+  assert.equal(old.homeWith, null);
   assert.equal(shipEndOpen(old), false);
 });

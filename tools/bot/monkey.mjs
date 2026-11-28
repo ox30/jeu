@@ -119,8 +119,9 @@ function buildActions(rnd, world) {
       const convoy = pick(w.convoys);
       const port = pick(w.ports);
       const args = {
-        route: [[near(u, 300), near(u, 600)]],
-        editRoute: [[near(u, 200), near(u, 500)]],
+        // (2.12.3: one line in four ends in the circle of a port, to cross an end order waiting.)
+        route: [rnd() < 0.25 && port ? [near(u, 300), [port.x + (rnd() - 0.5) * 16, port.y + (rnd() - 0.5) * 16]] : [near(u, 300), near(u, 600)]],
+        editRoute: [rnd() < 0.25 && port ? [near(u, 200), [port.x + (rnd() - 0.5) * 16, port.y + (rnd() - 0.5) * 16]] : [near(u, 200), near(u, 500)]],
         addLeg: [{ heading: rnd() * 360, end: legEnd() }],
         updateLeg: [0, { heading: rnd() * 360, end: legEnd() }],
         removeLeg: [0],

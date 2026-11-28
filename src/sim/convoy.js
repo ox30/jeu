@@ -247,7 +247,12 @@ function checkCoast(world, u) {
   const ax = u.x + dx * N.coastLookaheadKm;
   const ay = u.y + dy * N.coastLookaheadKm;
   if (!world.terrain.isLand(ax, ay)) return false;
-  const nearPort = world.ports.some((p) => distance(u.x, u.y, p.x, p.y) < N.harbourKm);
+  // Near a port the coast is all round, and a ship steered there is let be: on its legs, or
+  // a group making for a convoy or for its leader. (2.12.3.) Not a ship that only keeps its
+  // course: « Garder le cap » at the end of a line near a port took it across the land, and
+  // left it there.
+  const steered = u.plan.length > 0 || Boolean(u.joinTarget) || Boolean(u.followEscort);
+  const nearPort = steered && world.ports.some((p) => distance(u.x, u.y, p.x, p.y) < N.harbourKm);
   if (nearPort) return false;
   u.state = 'waiting';
   u.plan = [];
@@ -932,8 +937,8 @@ export function routeConvoy(world, c, points, { keepHead = false } = {}) {
     c.homeward = Boolean(destination);
     // (2.12.3.) A line that ends in the circle of a port has that port for its end, whatever
     // the group was told before: its sheet shows « Entrer au port : … » (naval.js,
-    // shipEndNow). Told otherwise afterwards, it follows the line without the step into port
-    // (setShipEndAction). What it was told before is kept for its later routes: an end the
+    // shipEndNow). Told otherwise afterwards, it follows the line up to the waters of the
+    // harbour (setShipEndAction). What it was told before is kept for its later routes: an end the
     // game gave to one line does not send the group back into that port at the end of the next.
     c.lineIntoPort = Boolean(destination);
     // A route drawn for a group with a convoy, or hunting, takes it away: it does not take

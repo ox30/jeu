@@ -418,7 +418,8 @@ export function shipOrder(app, u, name, ...args) {
     // Carried out at once (tracked waters, the lamp of an aircraft): the same order still
     // waiting for the relief would undo it there, and what it overwrites has no object left.
     if (app.world.signals && app.world.signals.length) {
-      for (const s of pendingOrders(app.world, u)) if (s.name === name && s.via === 'radio') cancelOrder(app.world, s.id);
+      // (2.12.3: but not the end order the game itself put after a line still waiting.)
+      for (const s of pendingOrders(app.world, u)) if (s.name === name && s.via === 'radio' && s.id !== sent.signalId) cancelOrder(app.world, s.id);
       supersede(app.world, u, name, null);
     }
     if (sent.via === 'lamp') sheetMessage(app, t('comms.sentByLamp', { unit: u.short || u.name }));
@@ -536,8 +537,8 @@ export function orderShipEnd(app, escort, value) {
   for (const e of groupsOf(app, escort)) {
     const open = shipEndChoices(app.world, e).some((c) => c.kind === kind && (c.id || null) === (id || null));
     const sent = shipOrder(app, e, 'endAction', { kind, id: id || null });
-    // (2.12.3.) One of its choices, refused: it goes into port by its line, and nothing of that
-    // line is left ahead on the sea of the chart. Too late.
+    // (2.12.3.) One of its choices, refused: it goes into port by its line, and is in the
+    // waters of the harbour already. Too late.
     if (sent.via !== 'radio' && !sent.ok && open && ownLineIntoPort(e)) late = true;
   }
   if (late) sheetMessage(app, t('orders.errors.shipEnd'));

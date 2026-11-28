@@ -1331,16 +1331,20 @@ async function watches(page, errors) {
       'port end: a group\'s line into the circle of a port shows « Entrer au port » as its end, whatever it was told before', JSON.stringify(drawn));
     await page.selectOption(`#ship-end-${drawn.id}`, 'stop');
     await sleep(400);
-    const told = await game(page, (id) => {
-      const e = window.__game.world.escorts.find((x) => x.id === id);
+    const told = await game(page, async (id) => {
+      const { distance } = await import('./src/sim/geo.js');
+      const w = window.__game.world;
+      const e = w.escorts.find((x) => x.id === id);
+      const clyde = w.byId.port.get('clyde');
       const list = document.getElementById(`ship-end-${id}`);
       const last = e.route[e.route.length - 1];
-      return { destination: e.destination, homeward: e.homeward, end: e.endAction, shown: list ? list.value : null, points: e.route.length, atSea: last ? !window.__game.world.terrain.isLand(last[0], last[1]) : false };
+      return { destination: e.destination, homeward: e.homeward, end: e.endAction, shown: list ? list.value : null, points: e.route.length, atSea: last ? !w.terrain.isLand(last[0], last[1]) : false,
+        km: last ? Math.round(distance(last[0], last[1], clyde.x, clyde.y) * 10) / 10 : null, harbourKm: w.rules.navigation.harbourKm };
     }, drawn.id);
-    note(told.destination === null && told.homeward === false && told.end && told.end.kind === 'stop' && told.shown === 'stop' && told.points > 0 && told.atSea,
-      'port end: another choice takes its place: the step into port goes, and the line ends where the chart still has sea', JSON.stringify(told));
-    // Too late: the same line again, the group at its last point, up the firth where the chart
-    // has no sea. Another choice is refused, and the sheet says why.
+    note(told.destination === null && told.homeward === false && told.end && told.end.kind === 'stop' && told.shown === 'stop' && told.points > 0 && told.atSea && told.km >= told.harbourKm,
+      'port end: another choice takes its place: the step into port goes, and the line ends at sea, short of the waters of the harbour', JSON.stringify(told));
+    // Too late: the same line again, the group at its last point, in the waters of the harbour.
+    // Another choice is refused, and the sheet says why.
     const late = await game(page, async (id) => {
       const a = window.__game;
       const { routeConvoy } = await import('./src/sim/convoy.js');
@@ -1369,7 +1373,7 @@ async function watches(page, errors) {
       return { message: said, destination: e.destination, homeward: e.homeward, end: e.endAction, shown: list ? list.value : null };
     }, drawn.id);
     note(late.ok && late.shown === 'port:clyde' && /^Trop tard/.test(refused.message) && refused.destination === 'clyde' && refused.homeward === true && refused.shown === 'port:clyde',
-      'port end: with no sea of the chart left ahead on its line, another choice is refused and the sheet says « Trop tard »', JSON.stringify({ late, refused }));
+      'port end: in the waters of the harbour, another choice is refused and the sheet says « Trop tard »', JSON.stringify({ late, refused }));
     await game(page, async () => {
       const actions = await import('./src/ui/actions.js');
       actions.select(window.__game, null, null);

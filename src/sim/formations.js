@@ -487,13 +487,31 @@ function updateNaval(world, f) {
     e.followSlot = i + 1;
     e.followEscort = null;
     // Busy on its own: a hunt goes on, a refit ends, a group already going home goes on.
-    if (e.state === 'hunting' || e.state === 'refit' || e.state === 'lost' || e.homeward) return;
+    if (e.state === 'hunting' || e.state === 'refit' || e.state === 'lost') return;
+    // (2.12.3.) Unless it was going in with its leader, and the leader, still at sea, no
+    // longer goes in (its line into port told to end otherwise, or drawn again at sea): it
+    // takes station with the leader again. Before, the group split there.
+    const recalled = e.homeward && e.homeWith === leader.id && !leader.homeward && (e.state === 'atSea' || e.state === 'waiting')
+      && ['atSea', 'waiting', 'escorting', 'hunting'].includes(leader.state);
+    if (e.homeward && !recalled) return;
     // Out of touch under radio silence: it goes on as it was until the next relief.
     if (!hearsLeader(world, e, leader)) return;
+    if (recalled) {
+      e.homeward = false;
+      e.homeWith = null;
+      e.destination = null;
+      e.route = [];
+      e.routeHead = 0;
+      e.routeLocked = 0;
+      e.state = 'atSea';
+    }
     const atSea = e.state === 'atSea' || e.state === 'escorting' || e.state === 'waiting';
     if (leader.homeward) {
       // The leader is going into port: the whole group goes in.
-      if (atSea) sendEscortHome(world, e);
+      if (atSea) {
+        sendEscortHome(world, e);
+        e.homeWith = leader.id;
+      }
       return;
     }
     if (convoyId && leader.state !== 'inPort' && leader.state !== 'refit') {
@@ -529,6 +547,10 @@ function updateNaval(world, f) {
       e.plan = [];
       e.legState = null;
       e.followEscort = e.state === 'atSea' ? leader.id : null;
+    } else if (leader.state === 'waiting' && e.state === 'atSea' && !e.route.length && !e.plan.length && !e.joinTarget) {
+      // (2.12.3.) The leader has stopped at the end of its route: a group that sailed in
+      // station with it stops too. Before, it sailed on along its course, alone.
+      e.state = 'waiting';
     }
   });
   leader.followEscort = null;

@@ -3,7 +3,7 @@
 // betray a U-boat's position, roughly, when it reports a convoy.
 
 import { KNOT_KMH, bearing, distance, headingVector, polylineLength, project, unproject } from './geo.js';
-import { clearAtSea, fieldJoin, seaKmToPort, seaPart, seaPath } from './searoute.js';
+import { clearAtSea, fieldJoin, seaKmToPort, seaPath, shortOfHarbour } from './searoute.js';
 import { emit } from './events.js';
 import { solveIntercept } from './intercept.js';
 import { acceptingPorts, adoptWayOut, currentSpeed, setConvoyEndAction, stepShip } from './convoy.js';
@@ -94,6 +94,9 @@ declareFields('escort', (e) => {
   // by an order to go home: the end of that line can still be told otherwise. (Read with
   // `homeward` only: it means nothing once the group is no longer going into port.)
   e.lineIntoPort = false;
+  // Going into port because the leader of its support group does (formations.js): its id.
+  // It takes station again if the leader, still at sea, no longer goes in (2.12.3).
+  e.homeWith = null;
   e.boost = false; // sprinting above its sea speed (endurance burnt faster)
   e.boostKn = null;
   e.dry = false; // out of fuel: into port at a crawl (dryKn)
@@ -156,6 +159,7 @@ function enterPort(world, e, port) {
   e.berthed = true;
   e.homeward = false;
   e.lineIntoPort = false;
+  e.homeWith = null;
   e.portId = port.id;
   e.x = port.x;
   e.y = port.y;
@@ -269,6 +273,7 @@ export function sendEscortHome(world, e, portId = null) {
   e.legState = null;
   e.homeward = true;
   e.lineIntoPort = false;
+  e.homeWith = null;
   if (way) {
     e.route = way.route;
     e.routeHead = 0;
@@ -569,25 +574,56 @@ export function shipEndChoices(world, e) {
   return list;
 }
 
+/** Whether the chart has a way from (x, y) to what an end order asks: that port, that convoy, or any port to go back to. */
+function canDoFrom(world, e, choice, x, y) {
+  if (choice.kind === 'port') return Boolean(homeRoute(world, { x, y }, world.byId.port.get(choice.id)));
+  if (choice.kind === 'escort') {
+    const c = world.convoys.find((v) => v.id === choice.id);
+    return Boolean(c && seaPath(world, [x, y], [c.x, c.y]));
+  }
+  return acceptingPorts(world, e).some((p) => !p.foreign && seaKmToPort(world, p, x, y) !== null);
+}
+
+/**
+ * The route of a group on its own line into port, told to end otherwise (2.12.3): its way
+ * out of port if it has one, then its line up to the waters of the harbour
+ * (`navigation.harbourKm` from the port: nearer in, the coast is no longer watched and the
+ * chart often has no way back out), and no farther than the last point from which the chart
+ * has a way to what is asked. Null when the group is in those waters already, or when there
+ * is no such point.
+ */
+function lineShortOfHarbour(world, e, choice) {
+  const port = world.byId.port.get(e.destination);
+  const locked = Math.min(e.routeLocked || 0, e.route.length);
+  const head = Math.min(e.routeHead || 0, e.route.length - locked);
+  const from = head ? e.route[head - 1] : [e.x, e.y];
+  const kept = shortOfHarbour(world, from, e.route.slice(head, e.route.length - locked), port, world.rules.navigation.harbourKm, world.rules.convoy.harbourMarginKm);
+  if (!kept) return null;
+  for (let n = kept.length; n >= 0; n--) {
+    const [x, y] = n ? kept[n - 1] : from;
+    if (!canDoFrom(world, e, choice, x, y)) continue;
+    // (Nothing of its line left, and no way out of port before it: it does it where it is.)
+    if (!n && !head) return [[e.x, e.y]];
+    return [...e.route.slice(0, head), ...kept.slice(0, n)];
+  }
+  return null;
+}
+
 export function setShipEndAction(world, e, action) {
   // (A convoy has its own: into a port by one of its channels, the Admiralty's route again.)
   if (e.kind === 'convoy') return setConvoyEndAction(world, e, action);
   const choice = shipEndChoices(world, e).find((c) => c.kind === action.kind && (c.id || null) === (action.id || null));
   if (!choice) return false;
   // (2.12.3.) A line drawn into the circle of a port ends in that port. Told that port again,
-  // nothing changes. Told anything else, the group follows its line without the step into
-  // port, as far as the chart has sea under it, and does there what it is told: to the end of
-  // the line off Liverpool; up the Firth of Clyde, which the chart knows only by its channel,
-  // to where the firth narrows (from farther in it could neither meet a convoy nor make for
-  // another port). (Away on a hunt it has no line left: what it is told is kept for later,
-  // and it goes on into that port after the hunt, as any group ordered home.)
+  // nothing changes. Told anything else, the group follows its line up to the waters of the
+  // harbour, without going in, and does there what it is told. In those waters already, it
+  // is too late. (Away on a hunt it has no line left: what it is told is kept for later, and
+  // it goes on into that port after the hunt, as any group ordered home.)
   if (ownLineIntoPort(e) && e.route.length) {
     if (choice.kind === 'port' && choice.id === e.destination) return true;
-    const locked = Math.min(e.routeLocked || 0, e.route.length);
-    const head = Math.min(e.routeHead || 0, e.route.length - locked);
-    const kept = seaPart(world, head ? e.route[head - 1] : [e.x, e.y], e.route.slice(head, e.route.length - locked));
-    if (!kept.length) return false; // in the waters of the port already: too late
-    e.route = [...e.route.slice(0, head), ...kept];
+    const route = lineShortOfHarbour(world, e, choice);
+    if (!route) return false;
+    e.route = route;
     e.routeLocked = 0;
     e.destination = null;
     e.homeward = false;

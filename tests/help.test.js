@@ -101,13 +101,19 @@ test('« Fin de route d\'un convoi » says what a line ending in the circle of a
   const said = helpRubrics('sea').find((r) => r.id === 'fin-de-route').text.find((p) => p.includes(where));
   assert.ok(said, 'sea:fin-de-route does not speak of the circle of a port');
   assert.ok(said.startsWith(`Un tracé qui finit ${where} y entre : la fin de route devient l'entrée dans ce port, et un ordre de fin donné avant est abandonné.`), said);
-  assert.ok(said.includes('Un autre ordre de fin, donné ensuite, prend sa place, et le convoi n\'entre plus dans ce port.'), said);
+  assert.ok(said.includes('Un autre ordre de fin, donné ensuite, prend sa place : le convoi suit son tracé sans le chenal, comme ci-dessus, puis exécute cet ordre.'), said);
   // (2.12.3.) The same by radio as with direct orders: tests/portend.test.js.
   assert.ok(said.includes('En direct comme par radio, c\'est le dernier donné qui compte.'), said);
   // And for an escort group, in « Chasse aux U-Boote »: its end list then shows « Entrer au port ».
   const hunt = helpRubrics('sea').find((r) => r.id === 'chasse').text.join(' ');
-  assert.ok(hunt.includes(`Un tracé qui finit ${where} y entre : « ${fr.orders.shipEnd.port.split(' :')[0]} » devient sa fin de tracé, pour ce tracé seulement.`), 'sea:chasse');
-  assert.ok(hunt.includes('Un autre choix, fait ensuite, la remplace : le groupe suit son tracé sans entrer au port, aussi loin que la carte a de la mer.'), 'sea:chasse');
+  assert.ok(hunt.includes(`Un tracé qui finit ${where} y entre : pour ce tracé, la liste montre « ${fr.orders.shipEnd.port.split(' :')[0]} », puis elle revient à votre choix d'avant.`), 'sea:chasse');
+  // (The waters of the harbour: the figure is the rule's.)
+  const harbourKm = read('data/rules.json').navigation.harbourKm;
+  assert.ok(hunt.includes(`Un autre choix, fait pendant ce tracé, prend sa place : le groupe suit son tracé jusqu'aux eaux du port, à ${harbourKm} km, sans y entrer, puis fait ce que vous avez choisi.`), 'sea:chasse');
+  assert.ok(hunt.includes('Une fois le groupe dans ces eaux, il est trop tard.'), 'sea:chasse');
+  assert.ok(fr.orders.errors.shipEnd.includes('dans les eaux du port'), 'the message of the sheet uses the same words');
+  // (The list is spoken of before the sentence that says what it shows.)
+  assert.ok(hunt.indexOf('Section « Route et étapes »') < hunt.indexOf('la liste montre'), 'sea:chasse');
 });
 
 test('the help says what the « abords » of an aerodrome are: its circle on the map, by the figure of the rules', () => {
