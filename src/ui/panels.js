@@ -1110,7 +1110,8 @@ function escortPanel(app, e) {
   else if (e.dry && atSea) {
     // Out of fuel: into port at a crawl; only the port can still be chosen.
     cmd = [
-      `<p class="warn-line">${escapeHtml(t('orders.dry', { kn: e.dryKn }))}</p>`,
+      // (2.12.5: stopped with no way home by sea, the line does not say it goes into port.)
+      `<p class="warn-line">${escapeHtml(e.state === 'waiting' && !e.destination ? t('orders.dryStopped') : t('orders.dry', { kn: e.dryKn }))}</p>`,
       section(app, 'home', t('sec.home'), ordersBox(homePortLine(app, e))),
     ].join('');
   } else {

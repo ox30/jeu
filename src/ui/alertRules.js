@@ -157,7 +157,7 @@ const RULES = {
     level: 'warning',
     key: `escortFuel:${e.escortId}:${Math.floor(w.t / (12 * H))}`,
     params: { escort: e.escort, convoy: e.convoy },
-    variant: e.convoy ? 'text' : 'alone',
+    variant: e.noWay ? 'noWay' : e.convoy ? 'text' : 'alone',
     focus: e.convoyId ? convoyAt(w, e.convoyId, e.x, e.y) : convoyAt(w, e.escortId, e.x, e.y),
   }),
   // Racks empty: the group can only keep a U-boat down. It stays with its convoy unless told to go.
@@ -172,7 +172,7 @@ const RULES = {
     level: 'danger',
     key: `escortDry:${e.escortId}`,
     params: { escort: e.escort, convoy: e.convoy, port: e.port, kn: e.kn },
-    variant: e.convoy ? 'text' : 'alone',
+    variant: e.noWay ? 'noWay' : e.convoy ? 'text' : 'alone',
     focus: convoyAt(w, e.escortId, e.x, e.y),
   }),
   convoyStopped: (w, e) => ({
@@ -253,7 +253,9 @@ export const DECISION_ALERTS = new Set([
   'straggler', 'noFuel', 'noAmmo', 'lowFuel', 'seaStop',
 ]);
 
-const inPortOrHomeward = (e) => !e || e.homeward || e.state === 'inPort' || e.state === 'refit';
+// (2.12.5: not a group stopped with no way home by sea: it is marked homeward so as not to be
+// asked again by the game, but it goes nowhere, and the player still has to draw it a route.)
+const inPortOrHomeward = (e) => !e || (e.homeward && !(e.state === 'waiting' && !e.destination)) || e.state === 'inPort' || e.state === 'refit';
 const fieldOf = (w, a) => (a.focus && a.focus.kind === 'site' ? w.sites.get(a.focus.id) : null);
 
 const UP = new Set(['scrambling', 'airborne', 'combat']);

@@ -165,7 +165,8 @@
       "homeward": "rentre à {port}",
       "joining": "en route vers {convoy}",
       "atSea": "en mer",
-      "dry": "à sec, rentre à {port}"
+      "dry": "à sec, rentre à {port}",
+      "dryStopped": "à sec, arrêté sans chemin de mer vers un port"
     },
     "air": "Air",
     "airNone": "Aucune patrouille pendant ce quart.",
@@ -246,7 +247,8 @@
       "refit": "Ravitaillement",
       "hunting": "En chasse",
       "castingOff": "Appareillage (en route à {time})",
-      "dry": "À sec : rentre au port à {kn} nœuds"
+      "dry": "À sec : rentre au port à {kn} nœuds",
+      "dryStopped": "À sec : arrêté, sans chemin de mer vers un port"
     },
     "alert": {
       "rest": "Au repos",
@@ -449,7 +451,8 @@
     },
     "waitingRouteAir": "Tracé préparé · {n} point{s} : attend le décollage.",
     "scheduledNoRoute": "Sans route ni étapes : patrouillera au-dessus de sa base.",
-    "dry": "À sec : rentre au port le plus proche, {kn} nœuds au plus. Seul le port peut changer."
+    "dry": "À sec : rentre au port le plus proche, {kn} nœuds au plus. Seul le port peut changer.",
+    "dryStopped": "À sec, et pas de chemin de mer vers un port : le groupe reste où il est."
   },
   "sheet": {
     "type": "Appareil",
@@ -876,7 +879,10 @@
     "positionReported": "{unit} signale sa position par radio.",
     "escortRadar": "Le {escort} a reçu à {port} un des premiers radars : il voit un U-Boot en surface à 2 km, de nuit comme de jour, et repère plus sûrement celui qui vient d'attaquer.",
     "escortLowFuel": "Le {escort} est à court de mazout et rentre.",
+    "escortLowFuelNoWay": "Le {escort} est à court de mazout, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main.",
+    "escortNoWay": "Le {escort} n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main.",
     "escortDry": "{escort} n'a plus de mazout : il rentre à {port} à {kn} nœuds au plus.",
+    "escortDryNoWay": "{escort} n'a plus de mazout et pas de chemin de mer vers un port : il reste où il est.",
     "escortDryConvoy": "{escort} n'a plus de mazout : il laisse {convoy} et rentre à {port} à {kn} nœuds au plus.",
     "convoyRaidPlanned": "",
     "objectiveFailed": "Objectif manqué : {objective}.",
@@ -2452,7 +2458,8 @@
     "escortLowFuel": {
       "title": "Escorte à court",
       "text": "{escort} doit rentrer se ravitailler : {convoy} n'a plus d'escorte.",
-      "alone": "{escort} doit rentrer se ravitailler."
+      "alone": "{escort} doit rentrer se ravitailler.",
+      "noWay": "{escort} doit rentrer se ravitailler, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main."
     },
     "seaStop": {
       "title": "Convoi attaqué",
@@ -2467,7 +2474,8 @@
     "escortDry": {
       "title": "Escorte à sec",
       "text": "{escort} n'a plus de mazout : il rentre à {port} à {kn} nœuds, {convoy} n'a plus d'escorte.",
-      "alone": "{escort} n'a plus de mazout : il rentre à {port} à {kn} nœuds."
+      "alone": "{escort} n'a plus de mazout : il rentre à {port} à {kn} nœuds.",
+      "noWay": "{escort} n'a plus de mazout et pas de chemin de mer vers un port : il reste où il est."
     },
     "convoyStopped": {
       "title": "Navires arrêtés",

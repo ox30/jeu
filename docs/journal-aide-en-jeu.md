@@ -1241,6 +1241,71 @@ séance est trop longue pour le porter sans risque. Je le ferai au début d'une 
 conversation, si tu me le redis. D'ici là, les documents en ligne font foi, et ils sont à
 jour : la règle du 28 novembre est dans le cahier des charges.
 
+## Version 2.12.5 : un groupe arrêté faute de chemin le dit
+
+29 novembre 2026. Florian a répondu aux deux questions du compte rendu de la 2.12.4 :
+« 1) Non cela ne ce verra pas. 2) Oui volontier ».
+
+| Question | Ce qui est fait |
+| --- | --- |
+| 1. Interdire aussi la traversée d'une langue de terre de 5 km près d'un port ? | Non : rien ne change |
+| 2. Une ligne au journal du jeu quand un groupe s'arrête tout seul faute de chemin ? | Fait : voir plus bas |
+
+Cette version touche la simulation (`src/sim`), pour un événement de plus : le singe et le
+joueur automatique ont tourné.
+
+### La ligne
+
+- **Un événement de plus**, `escortNoWay`, émis par `sendEscortHome` (`src/sim/naval.js`)
+  quand il n'y a pas de chemin de mer vers un port. Sa ligne : « Le {escort} n'a pas de
+  chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main. »
+- **Qui l'émet** : un groupe envoyé au port avec le chef de son groupe de soutien, après
+  une chasse, au bout d'un tracé qui finit par « Entrer au port », au bout de ses étapes
+  dans le cercle d'un port.
+- **Qui ne l'émet pas** : l'ordre « Rentrer au port » du joueur. En direct, la fiche le dit
+  déjà ; par radio, le rapport « n'a pas pu exécuter l'ordre reçu » le dit à la relève.
+- **Une fois** : le groupe reste marqué « rentre », pour que le jeu ne redemande pas à
+  chaque regard. Tout ordre du joueur lève cette marque.
+
+### À court de mazout, et à sec
+
+Ces deux rapports existaient, et disaient faux quand il n'y avait pas de chemin.
+
+| Rapport | Avant, sans chemin | Maintenant, sans chemin |
+| --- | --- | --- |
+| À court de mazout, au journal | « Le EG 1 est à court de mazout et rentre. » | « Le EG 1 est à court de mazout, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main. » |
+| À court, dans le bandeau | « EG 1 doit rentrer se ravitailler. » | « EG 1 doit rentrer se ravitailler, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main. » |
+| À sec, au journal et dans le bandeau | « EG 1 n'a plus de mazout : il rentre à  à … nœuds au plus. », avec un nom de port vide | « EG 1 n'a plus de mazout et pas de chemin de mer vers un port : il reste où il est. » |
+| À sec, dans la fiche | « À sec : rentre au port à … nœuds », et « À sec : rentre au port le plus proche… » | « À sec : arrêté, sans chemin de mer vers un port », et « À sec, et pas de chemin de mer vers un port : le groupe reste où il est. » |
+| À sec, dans le rapport de quart | « à sec, rentre à  », avec un nom de port vide | « à sec, arrêté sans chemin de mer vers un port » |
+
+- Les deux événements portent un champ de plus, `noWay`. Avec un chemin, rien ne change.
+- **Le bandeau « Escorte à court » reste affiché** tant que le groupe n'est pas en route vers
+  un port (`inPortOrHomeward`, dans `src/ui/alertRules.js`). Avant, le jeu le croyait
+  reparti, puisqu'il portait la marque « rentre ». La même règle vaut pour le bandeau
+  « Escorte sans grenades ».
+- Sans chemin, le bandeau ne dit pas que le convoi n'a plus d'escorte : une ligne de moins à
+  tenir, pour un cas qui ne se présente qu'au fond d'un bras de mer.
+
+### Un groupe à sec et sans chemin est bloqué
+
+Trouvé en écrivant les tests, et laissé tel quel.
+
+- Un groupe à sec ne reçoit ni tracé ni étapes : « Plus de mazout : le groupe ne peut que
+  rentrer au port » (`routeConvoy`, `addLeg`). C'est la règle d'avant.
+- Sans chemin de mer vers un port, il ne peut donc plus rien faire. Le conseil « Tracez-lui
+  une route à la main » serait faux : les textes du groupe à sec ne le donnent pas, et
+  `escortNoWay` n'est pas émis pour lui.
+- Le rapport « à court de mazout » arrive un jour de mer avant : c'est là que le joueur peut
+  encore le sortir.
+- Lui permettre un tracé à la main, à vitesse réduite, change une règle : la question est
+  posée à Florian.
+
+### À faire
+
+Les deux copies du projet (`claude/cahier-des-charges.md`, `claude/decisions-audit-m2.md`)
+ne sont toujours pas refaites : voir « À faire », version 2.12.4.
+
 ## Table « ancienne clé → nouvelle place »
 
 Toutes les clés de `data/i18n/fr.json` retirées ou récrites par ce chantier. Les textes des

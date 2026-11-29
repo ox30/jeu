@@ -41,6 +41,8 @@ export function escortStateText(w, e) {
   if (e.state !== 'inPort' && e.state !== 'refit' && e.underwayAt && w.t < e.underwayAt) {
     return t('states.escort.castingOff', { time: gameTimeText(w, e.underwayAt) });
   }
+  // (2.12.5: stopped with no way home by sea, it does not say it goes into port.)
+  if (e.dry && e.state === 'waiting' && !e.destination) return t('states.escort.dryStopped');
   if (e.dry && e.state !== 'inPort' && e.state !== 'refit') return t('states.escort.dry', { kn: e.dryKn });
   return t(`states.escort.${e.state}`);
 }

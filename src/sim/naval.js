@@ -271,9 +271,11 @@ export function portChoices(world, e) {
 /**
  * Sends the group into a port (the one given, or the nearest by sea), around the land.
  * Returns whether there is a way. (2.12.4.) With none, the group stops where it is and waits:
- * before, it kept the route it had, and followed it as if it led home.
+ * before, it kept the route it had, and followed it as if it led home. (2.12.5.) And the
+ * journal says so (`escortNoWay`), unless the caller says it itself (`quiet`): an order of
+ * the player answered at once, or the low-fuel and dry reports, which have their own words.
  */
-export function sendEscortHome(world, e, portId = null) {
+export function sendEscortHome(world, e, portId = null, { quiet = false } = {}) {
   let port = portId ? world.byId.port.get(portId) : null;
   let way = port ? homeRoute(world, e, port) : null;
   if (!way) {
@@ -314,6 +316,8 @@ export function sendEscortHome(world, e, portId = null) {
   e.routeHead = 0;
   e.routeLocked = 0;
   e.destination = null;
+  // (Not a group out of fuel: it said so when it ran dry, and cannot be drawn a route.)
+  if (!quiet && e.kind === 'escort' && !e.dry) emit(world, 'escortNoWay', { escort: e.name, escortId: e.id, x: e.x, y: e.y });
   return false;
 }
 
@@ -368,10 +372,12 @@ function turnsHomeForFuel(world, e) {
   if (e.lowWarned || e.dry || world.t % 600 !== 0 || e.endurance >= homeReserve(world, e)) return false;
   e.lowWarned = true;
   const left = e.state === 'escorting' ? world.convoys.find((c) => c.id === e.escorting) : null;
+  const [x, y] = [e.x, e.y];
+  // (2.12.5: `noWay` when there is no way home by sea: the report does not say it goes home.)
+  const way = sendEscortHome(world, e, null, { quiet: true });
   emit(world, 'escortLowFuel', {
-    escort: e.name, escortId: e.id, convoy: left ? left.name : null, convoyId: left ? left.id : null, x: e.x, y: e.y,
+    escort: e.name, escortId: e.id, convoy: left ? left.name : null, convoyId: left ? left.id : null, x, y, noWay: !way,
   });
-  sendEscortHome(world, e);
   return true;
 }
 
@@ -561,10 +567,10 @@ function becomeDry(world, e) {
   e.lowWarned = true;
   if (e.state === 'hunting') endHunt(world, e, false, 'fuel');
   if (convoy) e.leftConvoy = convoy.id;
-  sendEscortHome(world, e);
+  const way = sendEscortHome(world, e, null, { quiet: true });
   const port = e.destination ? world.byId.port.get(e.destination) : null;
   emit(world, 'escortDry', {
-    escort: e.name, escortId: e.id, port: port ? port.name : '', kn: R.dryKn, convoy: convoy ? convoy.name : null, convoyId: convoy ? convoy.id : null, x: e.x, y: e.y,
+    escort: e.name, escortId: e.id, port: port ? port.name : '', kn: R.dryKn, convoy: convoy ? convoy.name : null, convoyId: convoy ? convoy.id : null, x: e.x, y: e.y, noWay: !way,
   });
 }
 

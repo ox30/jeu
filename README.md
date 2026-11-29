@@ -8,7 +8,7 @@ avec un menu principal, un tutoriel en cinq leçons et une aide illustrée.
 Le cahier des charges complet se trouve dans le projet claude.ai « Jeu navigateur seconde
 guerre mondiale ».
 
-**Version 2.12.4** (lot M2.10, interface, équilibre et tutoriel ; puis l'idée B de l'audit,
+**Version 2.12.5** (lot M2.10, interface, équilibre et tutoriel ; puis l'idée B de l'audit,
 les retours des premières parties d'essai en quatre tours, le rangement des textes d'aide, et
 les quarts dès qu'il y a des navires).
 Les décisions qui guident les lots M2.7 à M2.10 sont dans `claude/decisions-audit-m2.md`
@@ -17,6 +17,30 @@ rangement de l'aide suit `claude/textes-aide-plan-rangement.md` ; son journal, a
 « ancienne clé → nouvelle place », est dans `docs/journal-aide-en-jeu.md`. Les quarts dès
 qu'il y a des navires (décision du 20 novembre 2026) ont leur journal dans
 `docs/journal-quarts.md`, avec les mesures du joueur automatique.
+
+## Nouveautés de la 2.12.5 : un groupe arrêté faute de chemin le dit
+
+La réponse de Florian du 29 novembre 2026. Cette version touche la simulation, pour une
+ligne de journal.
+
+- **Un groupe qui s'arrête tout seul faute de chemin de mer vers un port a sa ligne au
+  journal** : « Le EG 2 n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui
+  une route à la main. » C'est le cas d'un groupe envoyé au port avec son chef, après une
+  chasse, ou au bout d'un tracé qui finit par « Entrer au port ».
+- **À court de mazout, sans chemin** : le rapport ne dit plus « et rentre ». Il dit que le
+  groupe s'arrête et qu'il faut lui tracer une route à la main, dans le journal comme
+  dans le bandeau.
+- **Le bandeau « Escorte à court » reste affiché** tant que le groupe n'est pas en route
+  vers un port : avant, le jeu le croyait déjà reparti.
+- **À sec, sans chemin** : le rapport ne dit plus « il rentre à … », avec un nom de port
+  vide. Il dit « il reste où il est », et la fiche « À sec : arrêté, sans chemin de mer
+  vers un port ». Un groupe à sec ne peut pas recevoir de tracé (règle d'avant) : il est
+  bloqué pour de bon. C'est une question posée à Florian, pas un changement de cette
+  version.
+- Un ordre « Rentrer au port » donné par le joueur n'ajoute pas de ligne : la fiche le
+  dit déjà.
+- La langue de terre de 5 km près d'un port reste comme à la 2.12.4 : Florian, « cela ne
+  se verra pas ».
 
 ## Nouveautés de la 2.12.4 : plus d'arrêt à terre, et le port du chef
 
@@ -992,7 +1016,7 @@ facilite les tests et l'équilibrage.
 ## Tests
 
 ```
-npm test          # les 548 tests, environ quatre minutes
+npm test          # les 549 tests, environ quatre minutes
 npm run lint      # ESLint (outils de développement : npm ci --prefix tools)
 npm run fuzz      # 10 000 ordres au hasard par scénario, environ quatre minutes
 npm run smoke     # le jeu dans Chrome sans écran : leçons, pages, fiches, corrections, quarts, menu, interface
@@ -1028,6 +1052,10 @@ Le filet du M2.7 :
   chaque page et chaque sorte de fiche s'ouvre dans chaque scénario, et les corrections du
   M2.7 sont rejouées (plaques empilées, touches d'un clavier AZERTY, bilan de fin, briefing
   de campagne, garde-fou sur une erreur provoquée).
+- Le test de la 2.12.5 (`tests/ashore.test.js`) : un groupe à court de mazout, puis à sec,
+  dans un loch sans issue, au journal, dans le bandeau et dans la fiche ; un groupe envoyé
+  au port avec son chef, sans chemin ; la ligne dite une fois, et pas du tout pour un ordre
+  du joueur ; avec un chemin, les rapports d'avant.
 - Les tests de la 2.12.4 (`tests/ashore.test.js`) : des caps sans fin tout autour de
   Liverpool et de la Clyde, dont aucun ne finit à terre ; pas de chemin pour rentrer, en
   mer et à terre ; un groupe qui ne peut pas rejoindre son convoi ; un tracé qui

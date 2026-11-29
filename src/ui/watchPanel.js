@@ -94,7 +94,7 @@ function convoyLine(w, c) {
 function escortOrderText(w, e) {
   const convoy = e.convoy ? convoyName(w, e.convoy) : '';
   const port = e.port ? (w.byId.port.get(e.port) || { name: e.port }).name : '';
-  if (e.dry) return t('watch.order.dry', { port });
+  if (e.dry) return port ? t('watch.order.dry', { port }) : t('watch.order.dryStopped'); // (2.12.5: with no way home, no port)
   if (e.state === 'inPort') return t('watch.order.inPort', { port });
   if (e.state === 'refit') return t('watch.order.refit', { port });
   if (e.state === 'escorting') return t('watch.order.escorting', { convoy });
