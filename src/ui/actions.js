@@ -16,7 +16,7 @@ import { buyOffer } from '../sim/shipping.js';
 import { feetOf, squadronSpeed } from '../sim/squadron.js';
 import { admiraltyAhead, currentSpeed, legSpeed, planExit, shipThrottle } from '../sim/convoy.js';
 import { parseLegEnd } from '../sim/navigation.js';
-import { ownLineIntoPort, shipEndChoices } from '../sim/naval.js';
+import { ownLineIntoPort, portChoices, shipEndChoices } from '../sim/naval.js';
 import { deployMru } from '../sim/mru.js';
 import { animateTo, toScreen, toWorld, viewFrame } from '../render/camera.js';
 import {
@@ -505,10 +505,17 @@ export function orderLeave(app, escort) {
 
 /** Back to the port chosen (or the nearest by sea), a hunt ended on the way. */
 export function orderEscortHome(app, escort, portId = null) {
+  const groups = groupsOf(app, escort);
+  // (2.12.4.) No port named for a support group (the buttons of a watch report): the port
+  // nearest to its leader, for all. They go into the same port.
+  const nearest = !portId && groups.length > 1 ? portChoices(app.world, groups[0])[0] : null;
+  const port = portId || (nearest ? nearest.port.id : null);
   let noWay = false;
-  for (const e of groupsOf(app, escort)) {
-    const sent = shipOrder(app, e, 'home', portId || null);
-    if (sent.via !== 'radio' && !sent.ok) noWay = true;
+  for (const e of groups) {
+    // (A group in port or refitting is not sent: no order, and no word of a way.)
+    const asked = ['atSea', 'escorting', 'waiting', 'hunting'].includes(e.state);
+    const sent = shipOrder(app, e, 'home', port);
+    if (asked && sent.via !== 'radio' && !sent.ok) noWay = true;
   }
   // (2.12.4.) No way by sea from where it is: it has stopped, and the sheet says what to do.
   if (noWay) sheetMessage(app, t('orders.errors.shipHomeNoWay'));

@@ -25,7 +25,9 @@ Les réponses de Florian du 29 novembre 2026. Cette version touche la simulation
 - **Un groupe de soutien entre au port de son chef.** Quand le chef entre dans un port, les
   autres groupes entrent dans ce port-là ; avant, chacun allait au port le plus proche de
   lui. Si le chef change de port, ils changent aussi. Quand le plus court en autonomie
-  rentre, tous rentrent dans le même port que lui.
+  rentre, tous rentrent dans le même port que lui. Les boutons « Rentrer au port » et
+  « Rentrer réarmer » d'un rapport de quart envoient aussi tout le groupe dans un seul
+  port, le plus proche du chef.
 - **Un escorteur entre au port avec son convoi.** Le jeu le faisait déjà ; l'aide le dit
   maintenant, et un test le garde.
 - **Une étape au cap sans fin, près d'un port, ne mène plus à terre.** À moins de 20 km
@@ -34,8 +36,9 @@ Les réponses de Florian du 29 novembre 2026. Cette version touche la simulation
   plus que la terre du port lui-même, celle après laquelle la mer revient avant ces 20 km ;
   sinon il s'arrête devant la côte.
 - **Pas de chemin pour rentrer** : le groupe s'arrête et attend, et la fiche le dit. Avant,
-  il gardait la route qu'il avait et la suivait comme si elle menait au port. Près d'un
-  port (moins de 45 km), il entre tout droit, comme un tracé dessiné jusqu'au port.
+  il gardait la route qu'il avait et la suivait comme si elle menait au port. S'il est posé
+  sur la terre de la carte à moins de 45 km d'un port, il y entre tout droit, comme un
+  tracé dessiné jusqu'au port.
 - **Un navire arrêté sur la terre de la carte peut recevoir un tracé** qui le ramène en
   mer, si la mer est à moins de 20 km sur ce tracé. Avant, tout tracé lui était refusé.
 - **Un groupe dans les eaux intérieures d'un port, à qui l'on dit de rejoindre un convoi**,
@@ -987,7 +990,7 @@ facilite les tests et l'équilibrage.
 ## Tests
 
 ```
-npm test          # les 541 tests, environ quatre minutes
+npm test          # les 545 tests, environ quatre minutes
 npm run lint      # ESLint (outils de développement : npm ci --prefix tools)
 npm run fuzz      # 10 000 ordres au hasard par scénario, environ quatre minutes
 npm run smoke     # le jeu dans Chrome sans écran : leçons, pages, fiches, corrections, quarts, menu, interface
@@ -1023,8 +1026,9 @@ Le filet du M2.7 :
   chaque page et chaque sorte de fiche s'ouvre dans chaque scénario, et les corrections du
   M2.7 sont rejouées (plaques empilées, touches d'un clavier AZERTY, bilan de fin, briefing
   de campagne, garde-fou sur une erreur provoquée).
-- Les tests de la 2.12.4 (`tests/ashore.test.js`) : douze caps sans fin près de Liverpool
-  et de la Clyde, dont aucun ne finit à terre ; pas de chemin pour rentrer ; un tracé qui
+- Les tests de la 2.12.4 (`tests/ashore.test.js`) : des caps sans fin tout autour de
+  Liverpool et de la Clyde, dont aucun ne finit à terre ; pas de chemin pour rentrer, en
+  mer et à terre ; un groupe qui ne peut pas rejoindre son convoi ; un tracé qui
   sort un navire de la terre de la carte ; le groupe de soutien qui entre au port de son
   chef, qui le suit s'il en change, et qui rentre ensemble pour l'autonomie ; l'escorteur
   qui entre au port avec son convoi.

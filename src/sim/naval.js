@@ -165,6 +165,7 @@ function enterPort(world, e, port) {
   e.homeward = false;
   e.lineIntoPort = false;
   e.homeWith = null;
+  e.homeAsked = null;
   e.portId = port.id;
   e.x = port.x;
   e.y = port.y;
@@ -230,11 +231,12 @@ export function homeRoute(world, u, port) {
     const clean = route.filter((p, i) => i === 0 || distance(p[0], p[1], route[i - 1][0], route[i - 1][1]) > 0.2);
     return { route: clean, locked: o.tail.length, km: polylineLength([from, ...clean]) };
   }
-  // (2.12.4.) No way on the chart from where it stands (a creek, or the land of the chart
-  // round a harbour): within the margin of that harbour it goes straight in, as a line drawn
-  // into the port may.
+  // (2.12.4.) No way on the chart, and the ship stands on its land (the land round a harbour,
+  // which a line drawn into the port may cross): within the margin of that harbour it goes
+  // straight in. Not a ship at sea, in a loch the chart has no way out of: it would cross
+  // the hills to get there.
   const straight = distance(u.x, u.y, port.x, port.y);
-  if (straight <= world.rules.convoy.harbourMarginKm) return { route: [[port.x, port.y]], locked: 1, km: straight };
+  if (straight <= world.rules.convoy.harbourMarginKm && world.terrain.isLand(u.x, u.y)) return { route: [[port.x, port.y]], locked: 1, km: straight };
   return null;
 }
 
@@ -420,11 +422,15 @@ function steerForConvoy(world, e) {
     } else {
       // (2.12.4.) No way by sea from where it is: still in a harbour, it goes out by the
       // charted channel first, as a line drawn from there does. (It crossed the land.)
+      // Only as far down it as the first point from which there is a way to the convoy; with
+      // none (the convoy is the one shut in, up a loch), no route: it does not go down the
+      // whole channel for nothing.
       const port = harbourOf(world, e);
       const out = port ? channelOut(world, port, c.x, c.y, [e.x, e.y]) : [];
-      if (out.length) {
-        e.route = out;
-        e.routeHead = out.length;
+      const n = out.findIndex((q) => seaPath(world, q, [c.x, c.y]));
+      if (n >= 0) {
+        e.route = out.slice(0, n + 1);
+        e.routeHead = e.route.length;
         e.routeLocked = 0;
       }
     }

@@ -1070,7 +1070,7 @@ facile. On va pas trop ce compliqué. »
 | Question | Ce qui est fait |
 | --- | --- |
 | 1. La règle du 28 novembre dans le cahier des charges | Fait : une phrase de plus dans la ligne « Quarts et navires », du document en ligne |
-| 2. Refaire les deux copies du projet | @@COPIES@@ |
+| 2. Refaire les deux copies du projet | Pas fait dans cette séance : voir la fin, « À faire » |
 | 3. Un groupe peut s'arrêter sur la terre de la carte | Corrigé : voir « Plus d'arrêt à terre » |
 | 4. Les groupes d'un groupe de soutien, quand le chef entre au port | Pas de nouvel ordre. Ils entrent dans le port du chef. Un escorteur entre au port avec son convoi : c'était déjà le cas |
 
@@ -1105,13 +1105,14 @@ port, le groupe qui l'escorte y entre avec lui. »
 
 J'avais annoncé un cas : les étapes au cap près d'un port. Pour trouver les autres, j'ai
 fait noter au singe, seconde par seconde, chaque groupe qui passait sur la terre de la
-carte et ce qu'il faisait à ce moment. Il y avait six chemins.
+carte et ce qu'il faisait à ce moment. Il y avait sept chemins.
 
 | Ce qui menait à terre | Avant | Maintenant |
 | --- | --- | --- |
 | Une étape au cap sans fin, à moins de 20 km d'un port | Le jeu n'y surveillait pas la côte : le navire traversait la terre et s'y arrêtait à 20 km | Il ne traverse que la terre du port lui-même, celle après laquelle la mer revient avant ces 20 km ; sinon il s'arrête devant la côte (`checkCoast`, `seaAgainInHarbour`, dans `src/sim/convoy.js`) |
-| « Rentrer au port » sans chemin de mer | Le groupe gardait la route qu'il avait et la suivait comme si elle menait au port ; dans la trace du singe, 88 km à l'intérieur des terres | Il s'arrête et attend, et la fiche le dit (`sendEscortHome`). À moins de 45 km d'un port, il entre tout droit, comme un tracé dessiné jusqu'au port (`homeRoute`) |
-| Un groupe dans les eaux intérieures d'un port, à qui l'on dit de rejoindre un convoi | Il allait droit sur le convoi : depuis la Clyde, 30 minutes à travers la terre | Il sort par le chenal (`steerForConvoy`, dans `src/sim/naval.js`) : 0 seconde à terre dans la même mesure |
+| « Rentrer au port » sans chemin de mer | Le groupe gardait la route qu'il avait et la suivait comme si elle menait au port ; dans la trace du singe, 88 km à l'intérieur des terres | Il s'arrête et attend, et la fiche le dit (`sendEscortHome`). S'il est posé sur la terre de la carte à moins de 45 km d'un port, il y entre tout droit, comme un tracé dessiné jusqu'au port (`homeRoute`) |
+| Un groupe dans les eaux intérieures d'un port, à qui l'on dit de rejoindre un convoi | Il allait droit sur le convoi : depuis la Clyde, 30 minutes à travers la terre | Il sort par le chenal, jusqu'au premier point d'où la carte a un chemin vers le convoi (`steerForConvoy`, dans `src/sim/naval.js`) : 0 seconde à terre dans la même mesure. Sans aucun chemin, il s'arrête en mer |
+| Une étape au cap commencée tout contre la côte | La côte n'était regardée qu'une fois par minute : le navire montait dessus entre deux regards | Elle est regardée aussi au moment où le pas suivant mènerait à terre |
 | Un groupe qui rejoint un convoi, une terre sur son chemin | Il ne cherchait à la contourner que toutes les 5 minutes, et la touchait entre-temps | Il cherche dès qu'elle est devant lui |
 | Un navire sur un cap ou un îlot plus fin que le contrôle des tracés (3 km), au moment où sa route finit | Le contrôle de la côte l'arrêtait là, sur la terre | Il continue jusqu'à l'eau, juste devant (`seaJustAhead`) |
 | Un navire arrêté sur la terre, quelle qu'en soit la cause | Tout tracé lui était refusé | Un tracé qui rejoint la mer en moins de 20 km est accepté (`landUnderfoot`, dans `routeConvoy`) |
@@ -1119,7 +1120,9 @@ carte et ce qu'il faisait à ce moment. Il y avait six chemins.
 Les douze caps mesurés (étape sans fin, groupe à 16 km de Liverpool puis de la Clyde, caps
 90, 45, 0, 315, 270 et 180) : à la 2.12.3, six finissaient arrêtés sur la terre ; à la
 2.12.4, aucun. Deux traversent encore une langue de terre du port avant de retrouver la
-mer : c'est voulu, la carte ne connaît pas les passes étroites.
+mer : c'est voulu, la carte ne connaît pas les passes étroites. Le relecteur a élargi la
+mesure à 144 caps, tout autour des deux ports : 95 finissaient à terre à la 2.12.3, 13
+après mon premier commit, aucun après les corrections.
 
 Ce qui reste possible : un navire peut encore passer sur la terre de la carte en suivant un
 tracé valide (une langue de terre plus fine que le contrôle, ou les abords d'un port où un
@@ -1145,19 +1148,80 @@ Deux choses de plus, trouvées par le même contrôle :
 
 Un groupe a deux champs de plus : `homeAsked` (le port où il suit son chef) et
 `steerTriedT` (la dernière fois qu'il a cherché à contourner une terre). Une partie plus
-ancienne les reçoit vides. Le format ne change pas.
+ancienne les reçoit vides. Le format ne change pas. Dans une partie de la 2.12.3 reprise
+en 2.12.4, un groupe qui rentrait déjà avec son chef vers le port le plus proche de lui
+change de cap pour le port du chef : c'est la nouvelle règle.
+
+### Ce qui reste
+
+- **Un arrêt automatique faute de chemin n'a pas sa propre ligne** au journal du jeu. Un
+  groupe à court de mazout dans un bras de mer sans issue sur la carte s'arrête ; le journal
+  dit encore « … est à court de mazout et rentre ». La fiche, elle, montre le groupe arrêté.
+- **Le message de la fiche** (« Pas de chemin de mer… ») est vérifié par un test, pas dans
+  le navigateur.
 
 ### Relecture par un agent neuf
 
-@@REVUE@@
+Un agent sans mémoire du chantier a relu le premier commit (`7e18992`), sans rien modifier,
+avec ses propres essais. Verdict : rien de bloquant ; quatre points importants, un manque
+de tests, cinq mineurs. Tout est corrigé dans le commit suivant, sauf mention.
+
+| Gravité | Ce qu'il a trouvé | Ce qui est fait |
+| --- | --- | --- |
+| Important | Sur 144 caps sans fin autour des deux ports, 13 finissaient encore à terre : le navire, posé sur une langue de terre avec de l'eau juste devant, y était arrêté ; ou il montait sur la côte entre deux regards | La règle de l'eau juste devant vaut aussi près d'un port ; la côte est regardée au pas qui mènerait à terre. 0 sur 144. Un test balaie ces caps |
+| Important | Mon repli « tout droit vers le port » faisait traverser 32 km de terre à un groupe en mer dans le Loch Fyne (58 minutes sur 81), et le retour automatique pour le mazout aussi. À la 2.12.3, il restait en mer | Le repli ne vaut plus que pour un navire posé sur la terre de la carte. En mer sans chemin, il s'arrête. Un test |
+| Important | La fiche disait « Pas de chemin de mer » pour un groupe de soutien dont un membre était au port | Seuls comptent les groupes à qui l'ordre s'adresse. Un test |
+| Important | Les boutons « Rentrer au port » et « Rentrer réarmer » d'un rapport de quart ne nomment pas de port : chaque groupe allait au sien, contre la décision de Florian | Sans port nommé, tout le groupe de soutien va au port le plus proche de son chef. Un test |
+| Important | Trois de mes corrections pouvaient être retirées sans qu'un test échoue ; aucun test du message de la fiche | Quatre tests de plus |
+| Mineur | Quand c'est le convoi qui est enfermé, le groupe descendait tout le chenal (476 km, 16 heures) pour rien | Il ne prend du chenal que ce qu'il faut pour trouver un chemin ; sinon il s'arrête en mer |
+| Mineur | Un arrêt automatique faute de chemin est muet, et le journal dit « et rentre » | Laissé : voir « Ce qui reste » |
+| Mineur | Le journal était parti avec ses marques à remplir | Rempli |
+| Mineur | Une partie de la 2.12.3 reprise : un membre change de port au chargement | Dit dans « Sauvegardes » |
+| Mineur | Un commentaire resté au-dessus d'une autre fonction ; `homeAsked` pas vidé avec `homeWith` | Corrigés |
+
+Il a aussi vérifié, sans rien y trouver : les chiffres de ce journal (les douze caps, la
+sortie de la Clyde, les ports du groupe de soutien) ; 140 départs pour rejoindre un convoi
+par version, depuis le port, la rade et le chenal, sans régression ; 684 étapes au cap, dont
+un convoi côtier devant Douvres, Portsmouth, Southampton et Portland, sans qu'une seule qui
+allait bien aille plus mal ; un chemin de retour depuis toute la mer ouverte ; les tests
+existants, intacts. Il n'a pas pu lancer le lint ni l'essai de fumée.
+
+**Seconde lecture.** Les corrections sont relues par le même agent ; son résultat est noté
+dans le commit suivant.
 
 ### Vérifications
 
-@@VERIF@@
+- `npm test` : 545 tests verts (530 à la 2.12.3). Quinze de plus, tous dans
+  `tests/ashore.test.js`. Aucun test existant n'est modifié.
+- `npm run lint` : propre. `npm run build` : `dist/index.html` reconstruit.
+- `npm run smoke`, en entier : 370 vérifications vertes, comme à la 2.12.3.
+- Le singe, 10 000 ordres par scénario, sur les cinq : aucun problème, avec le contrôle de
+  plus (aucun groupe arrêté sur la terre de la carte).
+- Le joueur automatique : dix parties rejouées sur la 2.12.2 et sur la 2.12.4, identiques
+  (cinq sur l'Atlantique, deux sur Adlertag, deux sur Kanalkampf, une sur le 15 septembre).
+  L'équilibre ne bouge pas.
+- Les scripts du relecteur, rejoués sur le code corrigé : 0 cap sur 144 finit à terre ; le
+  groupe du Loch Fyne reste en mer ; le groupe de Liverpool ne descend plus le chenal.
+- GitHub rejoue les tests, le lint, la construction et l'essai de fumée à chaque envoi.
+- Vérifié dans Chrome sans écran seulement, pas dans Firefox ni Edge.
 
 ### Questions
 
-@@QUESTIONS@@
+1. **Deux caps sur douze traversent encore une langue de terre du port** avant de retrouver
+   la mer (dans l'estuaire de la Clyde). Je l'ai laissé : la carte ne connaît pas les passes
+   étroites, et le navire ne finit pas à terre. Veux-tu que je l'interdise aussi ?
+2. **Un groupe qui s'arrête tout seul faute de chemin** (à court de mazout dans un bras de
+   mer sans issue sur la carte) n'a pas sa ligne au journal du jeu. Veux-tu que j'en ajoute
+   une ?
+
+### À faire
+
+**Les deux copies du projet** (`claude/cahier-des-charges.md`,
+`claude/decisions-audit-m2.md`) ne sont pas refaites. Pour les refaire, chaque document doit
+passer en entier, deux fois, par la conversation (environ 80 000 signes chacun) : cette
+séance est trop longue pour le porter sans risque. Je le ferai au début d'une nouvelle
+conversation, si tu me le redis. D'ici là, les documents en ligne font foi, et ils sont à
+jour : la règle du 28 novembre est dans le cahier des charges.
 
 ## Table « ancienne clé → nouvelle place »
 

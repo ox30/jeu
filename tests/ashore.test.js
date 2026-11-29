@@ -12,6 +12,7 @@ import { addLeg, escortHome, joinConvoy } from '../src/sim/orders.js';
 import { addMember, newFormation } from '../src/sim/formations.js';
 import { fillMissingFields } from '../src/sim/entities.js';
 import { sinkShips } from '../src/sim/naval.js';
+import { orderEscortHome } from '../src/ui/actions.js';
 import { restore, snapshot } from '../src/save/game.js';
 
 setDictionary(data.fr);
@@ -58,6 +59,88 @@ test('a leg without end near a port: the ship stops before the land, not on it',
   }
 });
 
+test('legs without end from all round two ports: none leaves the ship stopped on the land', () => {
+  // (The relecture of 2.12.4: 13 of 144 such legs still ended on the land, the ship stopped
+  // on a strip of it with water just ahead, or put ashore between two looks at the coast.)
+  let cases = 0;
+  for (const portId of ['liverpool', 'clyde']) {
+    for (const km of [4, 10, 16]) {
+      for (const bearing of [45, 135, 225, 315]) {
+        const probe = makeKanalkampf();
+        const p = probe.byId.port.get(portId);
+        const from = [p.x + Math.sin((bearing * Math.PI) / 180) * km, p.y + Math.cos((bearing * Math.PI) / 180) * km];
+        if (probe.terrain.isLand(from[0], from[1])) continue;
+        for (let heading = 0; heading < 360; heading += 45) {
+          const w = makeKanalkampf();
+          const e = groupAt(w, 'eg1', -5.0, 55.6);
+          Object.assign(e, { x: from[0], y: from[1], px: from[0], py: from[1] });
+          if (!addLeg(w, e, { heading }).ok) continue;
+          for (let i = 0; i < 180 && e.state === 'atSea'; i++) run(w, 60);
+          cases++;
+          assert.ok(!(e.state === 'waiting' && w.terrain.isLand(e.x, e.y)), `${portId}, ${km} km at ${bearing}°, heading ${heading}: stopped on the land of the chart`);
+        }
+      }
+    }
+  }
+  assert.ok(cases > 60, `enough of them start at sea: ${cases}`);
+});
+
+test('a group making for a convoy it has no way to stops at sea, near a port too', () => {
+  // The convoy is up the channel of the Clyde, where the chart has no way in from outside;
+  // the group is in the Mersey. (With the old allowance near a port, it crossed the land.)
+  const w = makeKanalkampf();
+  const e = groupAt(w, 'eg1', -5.0, 55.6);
+  const liverpool = w.byId.port.get('liverpool');
+  const hx = w.convoys.find((c) => c.id === 'hx55');
+  const quay = w.byId.port.get('clyde').approaches[0].points.at(-2);
+  Object.assign(hx, { x: quay[0], y: quay[1], px: quay[0], py: quay[1], route: [], plan: [] });
+  Object.assign(e, { x: liverpool.x - 0.5, y: liverpool.y, px: liverpool.x - 0.5, py: liverpool.y, heading: 330, course: 330 });
+  assert.equal(w.terrain.isLand(e.x, e.y), false);
+  assert.ok(joinConvoy(w, e, hx.id));
+  assert.equal(secondsOnLand(w, e, 2 * H, () => e.state === 'waiting'), 0);
+  assert.ok(e.route.length < 6, 'not sent down a whole channel for nothing');
+  run(w, 2 * H);
+  assert.equal(w.terrain.isLand(e.x, e.y), false);
+  assert.ok(distance(e.x, e.y, liverpool.x, liverpool.y) < 60, 'it has not gone far');
+});
+
+test('a ship at sea in a loch the chart has no way out of is not sent across the hills', () => {
+  // Loch Fyne, 40 km from the Clyde: within the margin of the harbour, but at sea.
+  const w = makeKanalkampf();
+  const e = groupAt(w, 'eg1', -5.4, 55.992);
+  const clyde = w.byId.port.get('clyde');
+  assert.equal(w.terrain.isLand(e.x, e.y), false);
+  assert.ok(distance(e.x, e.y, clyde.x, clyde.y) < w.rules.convoy.harbourMarginKm);
+  assert.equal(escortHome(w, e, 'clyde'), false);
+  assert.equal(e.state, 'waiting');
+  assert.deepEqual(e.route, []);
+  assert.equal(secondsOnLand(w, e, 600), 0);
+});
+
+test('the sheet: « Rentrer au port » for a support group, with no port named', () => {
+  // (The buttons of a watch report name no port: each group went into its own nearest.)
+  const { w, lead, member } = supportGroup();
+  const app = { world: w, dirtyPanels: false };
+  orderEscortHome(app, member);
+  assert.equal(lead.destination, 'liverpool');
+  assert.equal(member.destination, 'liverpool', "the port nearest to the leader, for all");
+  assert.ok(!app.sheetMessage, 'no word of a missing way');
+  // A member in port is not sent, and that is not « no way ».
+  const b = supportGroup();
+  Object.assign(b.member, { state: 'refit', berthed: true, portId: 'clyde' });
+  const appB = { world: b.w, dirtyPanels: false };
+  orderEscortHome(appB, b.lead, 'liverpool');
+  assert.equal(b.lead.destination, 'liverpool');
+  assert.ok(!appB.sheetMessage, JSON.stringify(appB.sheetMessage));
+  // No way at all: the sheet says so.
+  const c = makeKanalkampf();
+  const lost = groupAt(c, 'eg1', -2.2, 53.5);
+  const appC = { world: c, dirtyPanels: false };
+  orderEscortHome(appC, lost);
+  assert.ok(appC.sheetMessage && /^Pas de chemin de mer/.test(appC.sheetMessage.text), JSON.stringify(appC.sheetMessage));
+  assert.equal(lost.state, 'waiting');
+});
+
 test('a leg that leads inland from the waters of a harbour stops the ship at once, at sea', () => {
   const w = makeKanalkampf();
   const e = groupAt(w, 'eg1', -3.2, 53.5);
@@ -100,6 +183,11 @@ test('on the land of the chart near a harbour, with no way by sea: straight into
   run(w, 4 * H, (ev) => ev.type === 'escortInPort');
   assert.equal(e.portId, 'liverpool');
   assert.ok(e.state === 'refit' || e.state === 'inPort', e.state);
+  // With no port named either: no port's field reaches it, and the nearest as the crow flies is taken.
+  const w2 = makeKanalkampf();
+  const e2 = groupAt(w2, 'eg1', -2.6, 53.42);
+  assert.equal(escortHome(w2, e2), true);
+  assert.equal(e2.destination, 'liverpool');
 });
 
 test('a group in the inner waters of a harbour, told to meet a convoy, goes out by the channel', () => {

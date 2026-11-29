@@ -504,6 +504,7 @@ function updateNaval(world, f) {
     if (recalled) {
       e.homeward = false;
       e.homeWith = null;
+      e.homeAsked = null;
       e.destination = null;
       e.route = [];
       e.routeHead = 0;
