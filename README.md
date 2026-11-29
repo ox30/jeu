@@ -33,8 +33,8 @@ Les réponses de Florian du 29 novembre 2026. Cette version touche la simulation
 - **Une étape au cap sans fin, près d'un port, ne mène plus à terre.** À moins de 20 km
   d'un port, le jeu ne surveillait pas la côte pour un navire sur ses étapes : un cap vers
   l'intérieur lui faisait traverser la terre, et il s'y arrêtait à 20 km. Il ne traverse
-  plus que la terre du port lui-même, celle après laquelle la mer revient avant ces 20 km ;
-  sinon il s'arrête devant la côte.
+  plus qu'une langue de terre du port, large de 5 km au plus, derrière laquelle la mer
+  revient ; sinon il s'arrête devant la côte.
 - **Pas de chemin pour rentrer** : le groupe s'arrête et attend, et la fiche le dit. Avant,
   il gardait la route qu'il avait et la suivait comme si elle menait au port. S'il est posé
   sur la terre de la carte à moins de 45 km d'un port, il y entre tout droit, comme un
@@ -47,6 +47,8 @@ Les réponses de Florian du 29 novembre 2026. Cette version touche la simulation
   lui, pas seulement toutes les cinq minutes.
 - **Un navire posé sur un cap ou un îlot plus fin que le contrôle des tracés** n'y est plus
   arrêté : il continue jusqu'à l'eau, juste devant.
+- **Le rendez-vous d'un groupe de soutien est en mer** : un point posé sur la terre est
+  refusé, et les groupes le rejoignent par la mer. Avant, ils y allaient tout droit.
 - **Le singe** vérifie maintenant qu'aucun groupe n'est arrêté sur la terre de la carte. Il
   n'appelle plus la sortie du port pour un groupe déjà en mer : ce faux ordre lui faisait
   traverser la terre, et cachait les vrais cas.
@@ -990,7 +992,7 @@ facilite les tests et l'équilibrage.
 ## Tests
 
 ```
-npm test          # les 545 tests, environ quatre minutes
+npm test          # les 548 tests, environ quatre minutes
 npm run lint      # ESLint (outils de développement : npm ci --prefix tools)
 npm run fuzz      # 10 000 ordres au hasard par scénario, environ quatre minutes
 npm run smoke     # le jeu dans Chrome sans écran : leçons, pages, fiches, corrections, quarts, menu, interface

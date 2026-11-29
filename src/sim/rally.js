@@ -11,6 +11,7 @@
 
 import { emit } from './events.js';
 import { distance } from './geo.js';
+import { clearAtSea, seaPath } from './searoute.js';
 import { aircraftSpec, isFlying } from './squadron.js';
 import { scrambleSeconds } from './crews.js';
 import { departConvoy, leaveConvoy, leavePort, scramble } from './orders.js';
@@ -52,6 +53,9 @@ export function rallyPoint(f) {
 }
 
 export function setRallyPoint(world, f, x, y) {
+  // (2.12.4.) Ships meet at sea: a point on the land of the chart is refused. Before, the
+  // groups made straight for it, and stopped on the land.
+  if (f.kind === 'naval' && world.terrain.isLand(x, y)) return false;
   const r = rallyOf(f) || newRally(world, f);
   if (r.phase !== 'plan') return false;
   r.where = 'point';
@@ -96,6 +100,13 @@ export function setDeparture(world, f, unitId, t) {
   if (t === null) delete r.departures[unitId];
   else r.departures[unitId] = Math.round(t);
   return true;
+}
+
+/** The way of a ship from `from` to the point of a rendezvous: straight if the sea is clear, else round the land; null with no way. */
+function wayByKnownSea(world, from, p) {
+  if (clearAtSea(world, from, [p.x, p.y], 0.5)) return [[p.x, p.y]];
+  const path = seaPath(world, from, [p.x, p.y]);
+  return path && path.length ? path : null;
 }
 
 /** The route the formation follows from the rendezvous point. */
@@ -286,12 +297,14 @@ function sailMember(world, f, e) {
     return true;
   }
   if (e.state === 'escorting') leaveConvoy(world, e);
+  // (2.12.4.) To the point by sea, round the land: before, straight to it, a headland or not.
   if (e.state === 'inPort') {
     leavePort(world, e, p.x, p.y);
-    e.route.push([p.x, p.y]);
+    e.route.push(...(wayByKnownSea(world, e.route.length ? e.route[e.route.length - 1] : [e.x, e.y], p) || [[p.x, p.y]]));
   } else {
-    e.state = 'atSea';
-    e.route = [[p.x, p.y]];
+    const way = wayByKnownSea(world, [e.x, e.y], p);
+    e.state = way ? 'atSea' : 'waiting'; // no way by sea to the point: it stays where it is
+    e.route = way || [];
     e.routeHead = 0;
     e.routeLocked = 0;
   }

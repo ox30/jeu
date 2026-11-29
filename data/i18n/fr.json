@@ -298,7 +298,8 @@
       "endAction": "Cet ordre n'est pas possible pour ce convoi.",
       "shipEnd": "Trop tard : le groupe est déjà dans les eaux du port.",
       "shipEndNoWay": "Pas possible depuis ce tracé : la carte n'a pas de chemin de mer pour cela.",
-      "shipHomeNoWay": "Pas de chemin de mer d'ici vers un port : le groupe s'arrête. Tracez-lui d'abord une route vers le large."
+      "shipHomeNoWay": "Pas de chemin de mer d'ici vers un port : le groupe s'arrête. Tracez-lui une route à la main.",
+      "rallyOnLand": "Le point de rendez-vous d'un groupe de soutien doit être en mer."
     },
     "join": "Rejoindre {convoy}",
     "leave": "Quitter le convoi",

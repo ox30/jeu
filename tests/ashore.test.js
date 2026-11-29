@@ -10,6 +10,8 @@ import { routeConvoy } from '../src/sim/convoy.js';
 import { sendOrder } from '../src/sim/comms.js';
 import { addLeg, escortHome, joinConvoy } from '../src/sim/orders.js';
 import { addMember, newFormation } from '../src/sim/formations.js';
+import { armRally, newRally, setDeparture, setRallyPoint } from '../src/sim/rally.js';
+import { setShipEndAction } from '../src/sim/naval.js';
 import { fillMissingFields } from '../src/sim/entities.js';
 import { sinkShips } from '../src/sim/naval.js';
 import { orderEscortHome } from '../src/ui/actions.js';
@@ -75,14 +77,93 @@ test('legs without end from all round two ports: none leaves the ship stopped on
           const e = groupAt(w, 'eg1', -5.0, 55.6);
           Object.assign(e, { x: from[0], y: from[1], px: from[0], py: from[1] });
           if (!addLeg(w, e, { heading }).ok) continue;
-          for (let i = 0; i < 180 && e.state === 'atSea'; i++) run(w, 60);
+          let minutesOnLand = 0;
+          for (let i = 0; i < 180 && e.state === 'atSea'; i++) {
+            run(w, 60);
+            if (w.terrain.isLand(e.x, e.y)) minutesOnLand++;
+          }
           cases++;
           assert.ok(!(e.state === 'waiting' && w.terrain.isLand(e.x, e.y)), `${portId}, ${km} km at ${bearing}°, heading ${heading}: stopped on the land of the chart`);
+          // A strip of the harbour is `harbourStripKm` wide at most: a few minutes.
+          assert.ok(minutesOnLand <= 10, `${portId}, ${km} km at ${bearing}°, heading ${heading}: ${minutesOnLand} minutes over the land`);
         }
       }
     }
   }
   assert.ok(cases > 60, `enough of them start at sea: ${cases}`);
+});
+
+test('near a port, a ship on its legs crosses a strip of land, not the country behind one creek', () => {
+  // (The second relecture of 2.12.4: 16 km north-west of Liverpool, heading 120: 10 km of
+  // sea, then 26 km of land with one sample of water in it. That sample was leave to cross.)
+  const w = makeKanalkampf();
+  const e = groupAt(w, 'eg1', -5.0, 55.6);
+  const p = w.byId.port.get('liverpool');
+  const from = [p.x + Math.sin((315 * Math.PI) / 180) * 16, p.y + Math.cos((315 * Math.PI) / 180) * 16];
+  Object.assign(e, { x: from[0], y: from[1], px: from[0], py: from[1] });
+  assert.equal(w.terrain.isLand(e.x, e.y), false);
+  assert.ok(addLeg(w, e, { heading: 120 }).ok);
+  assert.equal(secondsOnLand(w, e, 3 * H, () => e.state === 'waiting'), 0);
+  assert.equal(e.state, 'waiting', 'stopped before the coast');
+  assert.equal(w.terrain.isLand(e.x, e.y), false);
+  assert.equal(w.rules.navigation.harbourStripKm, 5);
+});
+
+test('far from any port, a ship that stands on a thin strip of land goes on to the water just ahead', () => {
+  // A place on the land of the chart with water within 2.5 km on a heading and land again at
+  // the look ahead (3 km): a narrow inlet. Stopped there by the look at the coast, the ship
+  // could be given no route.
+  const w = makeKanalkampf();
+  const look = w.rules.navigation.coastLookaheadKm;
+  let spot = null;
+  for (let lon = -7.5; lon < -3 && !spot; lon += 0.04) {
+    for (let lat = 53; lat < 58.5 && !spot; lat += 0.03) {
+      const [x, y] = at(lon, lat);
+      if (!w.terrain.isLand(x, y)) continue;
+      if (w.ports.some((q) => distance(x, y, q.x, q.y) < w.rules.convoy.harbourMarginKm)) continue;
+      for (const heading of [0, 45, 90, 135, 180, 225, 270, 315]) {
+        const dx = Math.sin((heading * Math.PI) / 180);
+        const dy = at(lon, lat + 0.01)[1] > y ? Math.cos((heading * Math.PI) / 180) : -Math.cos((heading * Math.PI) / 180);
+        const land = (k) => w.terrain.isLand(x + dx * k, y + dy * k);
+        if (land(0.5) && !land(1.5) && !land(2) && land(look) && land(look + 1)) { spot = { x, y, heading }; break; }
+      }
+    }
+  }
+  assert.ok(spot, 'such a place exists on the chart');
+  const e = groupAt(w, 'eg1', -5.0, 55.6);
+  Object.assign(e, { x: spot.x, y: spot.y, px: spot.x, py: spot.y, heading: spot.heading, course: spot.heading });
+  assert.ok(setShipEndAction(w, e, { kind: 'hold' }));
+  run(w, 61); // one look at the coast, the ship still on the land
+  assert.equal(w.terrain.isLand(e.x, e.y), true);
+  assert.equal(e.state, 'atSea', 'not stopped on the land it stands on');
+  run(w, H, (ev) => ev.type === 'convoyStopped');
+  assert.equal(e.state, 'waiting', 'stopped before the land beyond the inlet');
+  assert.equal(w.terrain.isLand(e.x, e.y), false, 'at sea');
+});
+
+test('a support group meets at sea: a rendezvous on the land is refused, and the point is reached by sea', () => {
+  // (The second relecture of 2.12.4: the groups made straight for the point, across the land.)
+  const w = makeWorld('standard', {}, 'hiver-atlantique');
+  const f = newFormation(w, 'naval', 'eg1', 'Groupe Walker'); // Liverpool
+  addMember(w, f, 'eg2'); // the Clyde
+  newRally(w, f);
+  const inland = at(-3.5, 52.9); // Wales
+  assert.equal(w.terrain.isLand(inland[0], inland[1]), true);
+  assert.equal(setRallyPoint(w, f, inland[0], inland[1]), false);
+  const [x, y] = at(-6.6, 55.6);
+  assert.equal(setRallyPoint(w, f, x, y), true);
+  setDeparture(w, f, 'eg1', w.t);
+  setDeparture(w, f, 'eg2', w.t);
+  assert.equal(armRally(w, f), 2);
+  const eg1 = w.escorts.find((e) => e.id === 'eg1');
+  const eg2 = w.escorts.find((e) => e.id === 'eg2');
+  let ashore = 0;
+  for (let i = 0; i < 30 * 60; i++) {
+    run(w, 60);
+    for (const e of [eg1, eg2]) if (e.state === 'waiting' && w.terrain.isLand(e.x, e.y)) ashore++;
+  }
+  assert.equal(ashore, 0, 'no group stopped on the land on its way to the rendezvous');
+  assert.ok(distance(eg1.x, eg1.y, x, y) < 400);
 });
 
 test('a group making for a convoy it has no way to stops at sea, near a port too', () => {

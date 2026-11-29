@@ -241,19 +241,23 @@ function checkPilot(world, u) {
 }
 
 /**
- * Whether the land ahead of a ship near a port gives way to the sea again before the edge of
- * the waters of that harbour (`navigation.harbourKm` from the port), on its heading: looked
- * at every half kilometre from the ship, the land it may stand on included.
+ * Whether the land ahead of a ship near a port is a strip of the harbour: no wider than
+ * `navigation.harbourStripKm` on its heading, with the sea behind it, before the edge of the
+ * waters of that harbour (`navigation.harbourKm` from the port). Looked at every half
+ * kilometre from the ship, the land it may stand on included. (Without the width, one
+ * sample of water in a creek 26 km of land away was leave to cross it all.)
  */
 function seaAgainInHarbour(world, u, dx, dy, port) {
   const N = world.rules.navigation;
-  let land = world.terrain.isLand(u.x, u.y);
+  let landFrom = world.terrain.isLand(u.x, u.y) ? 0 : null;
   for (let k = 0.5; k < 3 * N.harbourKm; k += 0.5) {
     const x = u.x + dx * k;
     const y = u.y + dy * k;
     if (distance(x, y, port.x, port.y) >= N.harbourKm) return false;
-    if (world.terrain.isLand(x, y)) land = true;
-    else if (land) return true;
+    if (world.terrain.isLand(x, y)) {
+      if (landFrom === null) landFrom = k;
+      if (k - landFrom > N.harbourStripKm) return false;
+    } else if (landFrom !== null) return true;
   }
   return false;
 }
@@ -313,7 +317,8 @@ export function stepShip(world, u, dt, onArrive) {
   const [dx, dy] = stepAlong(u.heading, v * dt, u.y);
   // (2.12.4.) The coast is looked at once a minute; a leg begun right at the shore put the
   // ship on the land in between. At sea, with land where this step would take it: looked at now.
-  if (world.terrain.isLand(u.x + dx, u.y + dy) && !world.terrain.isLand(u.x, u.y) && checkCoast(world, u)) return;
+  // (The pilot first, as at each look: a convoy at the mouth of its channel is taken in.)
+  if (world.terrain.isLand(u.x + dx, u.y + dy) && !world.terrain.isLand(u.x, u.y) && (checkPilot(world, u) || checkCoast(world, u))) return;
   u.x += dx;
   u.y += dy;
   if (world.t % world.rules.navigation.checkEveryS === 0) {

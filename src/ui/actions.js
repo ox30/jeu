@@ -1226,7 +1226,8 @@ export function placeRallyPoint(app, x, y) {
   const f = formationById(app.world, app.rallyFor);
   if (f) {
     if (!f.rally) newRally(app.world, f);
-    setRallyPoint(app.world, f, x, y);
+    // (2.12.4.) A support group meets at sea.
+    if (!setRallyPoint(app.world, f, x, y) && f.kind === 'naval' && app.world.terrain.isLand(x, y)) sheetMessage(app, t('orders.errors.rallyOnLand'));
   }
   app.setTool(null);
   app.dirtyPanels = true;

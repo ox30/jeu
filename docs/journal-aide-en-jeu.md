@@ -1105,11 +1105,13 @@ port, le groupe qui l'escorte y entre avec lui. »
 
 J'avais annoncé un cas : les étapes au cap près d'un port. Pour trouver les autres, j'ai
 fait noter au singe, seconde par seconde, chaque groupe qui passait sur la terre de la
-carte et ce qu'il faisait à ce moment. Il y avait sept chemins.
+carte et ce qu'il faisait à ce moment. Avec celui que le relecteur a trouvé ensuite, il y
+avait huit chemins.
 
 | Ce qui menait à terre | Avant | Maintenant |
 | --- | --- | --- |
-| Une étape au cap sans fin, à moins de 20 km d'un port | Le jeu n'y surveillait pas la côte : le navire traversait la terre et s'y arrêtait à 20 km | Il ne traverse que la terre du port lui-même, celle après laquelle la mer revient avant ces 20 km ; sinon il s'arrête devant la côte (`checkCoast`, `seaAgainInHarbour`, dans `src/sim/convoy.js`) |
+| Une étape au cap sans fin, à moins de 20 km d'un port | Le jeu n'y surveillait pas la côte : le navire traversait la terre et s'y arrêtait à 20 km | Il ne traverse qu'une langue de terre du port, large de 5 km au plus (`navigation.harbourStripKm`), derrière laquelle la mer revient ; sinon il s'arrête devant la côte (`checkCoast`, `seaAgainInHarbour`, dans `src/sim/convoy.js`) |
+| Le rendez-vous d'un groupe de soutien posé sur la terre | Les groupes y allaient tout droit et s'arrêtaient à terre, sans tracé possible ensuite | Un point à terre est refusé, et la fiche le dit ; les groupes rejoignent le point par la mer (`setRallyPoint`, dans `src/sim/rally.js`) |
 | « Rentrer au port » sans chemin de mer | Le groupe gardait la route qu'il avait et la suivait comme si elle menait au port ; dans la trace du singe, 88 km à l'intérieur des terres | Il s'arrête et attend, et la fiche le dit (`sendEscortHome`). S'il est posé sur la terre de la carte à moins de 45 km d'un port, il y entre tout droit, comme un tracé dessiné jusqu'au port (`homeRoute`) |
 | Un groupe dans les eaux intérieures d'un port, à qui l'on dit de rejoindre un convoi | Il allait droit sur le convoi : depuis la Clyde, 30 minutes à travers la terre | Il sort par le chenal, jusqu'au premier point d'où la carte a un chemin vers le convoi (`steerForConvoy`, dans `src/sim/naval.js`) : 0 seconde à terre dans la même mesure. Sans aucun chemin, il s'arrête en mer |
 | Une étape au cap commencée tout contre la côte | La côte n'était regardée qu'une fois par minute : le navire montait dessus entre deux regards | Elle est regardée aussi au moment où le pas suivant mènerait à terre |
@@ -1119,10 +1121,10 @@ carte et ce qu'il faisait à ce moment. Il y avait sept chemins.
 
 Les douze caps mesurés (étape sans fin, groupe à 16 km de Liverpool puis de la Clyde, caps
 90, 45, 0, 315, 270 et 180) : à la 2.12.3, six finissaient arrêtés sur la terre ; à la
-2.12.4, aucun. Deux traversent encore une langue de terre du port avant de retrouver la
-mer : c'est voulu, la carte ne connaît pas les passes étroites. Le relecteur a élargi la
-mesure à 144 caps, tout autour des deux ports : 95 finissaient à terre à la 2.12.3, 13
-après mon premier commit, aucun après les corrections.
+2.12.4, aucun, et aucun ne touche la terre. Le relecteur a élargi la mesure à 144 caps,
+tout autour des deux ports : 95 finissaient à terre à la 2.12.3, 13 après mon premier
+commit, aucun après les corrections. Sur ces 144, la plus longue traversée d'une langue
+de terre dure dix minutes.
 
 Ce qui reste possible : un navire peut encore passer sur la terre de la carte en suivant un
 tracé valide (une langue de terre plus fine que le contrôle, ou les abords d'un port où un
@@ -1156,7 +1158,10 @@ change de cap pour le port du chef : c'est la nouvelle règle.
 
 - **Un arrêt automatique faute de chemin n'a pas sa propre ligne** au journal du jeu. Un
   groupe à court de mazout dans un bras de mer sans issue sur la carte s'arrête ; le journal
-  dit encore « … est à court de mazout et rentre ». La fiche, elle, montre le groupe arrêté.
+  dit encore « … est à court de mazout et rentre », et la fiche, une fois le groupe à sec,
+  « À sec : rentre au port ».
+- **Une langue de terre du port de 5 km au plus** peut encore être traversée par une étape
+  au cap, quand la mer revient derrière : la carte ne connaît pas les passes étroites.
 - **Le message de la fiche** (« Pas de chemin de mer… ») est vérifié par un test, pas dans
   le navigateur.
 
@@ -1186,17 +1191,30 @@ un convoi côtier devant Douvres, Portsmouth, Southampton et Portland, sans qu'u
 allait bien aille plus mal ; un chemin de retour depuis toute la mer ouverte ; les tests
 existants, intacts. Il n'a pas pu lancer le lint ni l'essai de fumée.
 
-**Seconde lecture.** Les corrections sont relues par le même agent ; son résultat est noté
-dans le commit suivant.
+**Seconde lecture.** Le même agent a relu les corrections (commit `1cecb0f`). Les quatre
+points importants et le chenal sont confirmés corrigés. Rien de bloquant ; deux points
+importants de plus, corrigés dans le troisième commit :
+
+| Gravité | Ce qu'il a trouvé | Ce qui est fait |
+| --- | --- | --- |
+| Important | Ma correction du regard sur la côte laissait passer bien plus de terre : un seul point d'eau, dans une crique, suffisait pour traverser 26 km. Onze caps qui s'arrêtaient devant la côte traversaient 10 à 50 minutes de terre, et finissaient dans des criques d'où l'on ne rentre pas | La langue de terre traversée est bornée à 5 km (`navigation.harbourStripKm`). Les douze caps ne touchent plus la terre. Un test |
+| Important | Le contrôle du singe échouait en réglage Standard : un rendez-vous de groupe de soutien posé sur la terre, que rien ne refusait. C'est plus ancien que ce chantier | Le huitième chemin du tableau : corrigé. Un test |
+| Mineur | Le regard « au pas qui mènerait à terre » ne laissait pas d'abord la main au pilote : un convoi côtier devant Portsmouth, que le pilote prenait pour Southampton, était arrêté | Le pilote d'abord |
+| Mineur | Chercher dans le chenal coûte un tiers de seconde quand c'est le convoi qui est enfermé | Laissé : une fois par minute au plus, puis le groupe s'arrête |
+| Mineur | Deux de mes corrections pouvaient encore être retirées sans qu'un test échoue | Un test de plus pour la première (la langue de terre loin d'un port) ; pas pour la seconde (le pas du regard) |
+| Mineur | Quatre phrases de ce journal et le message de la fiche (« une route vers le large ») étaient devenus faux | Corrigés |
+
+Ce troisième commit n'a pas été relu par un agent : j'ai rejoué ses scripts dessus.
 
 ### Vérifications
 
-- `npm test` : 545 tests verts (530 à la 2.12.3). Quinze de plus, tous dans
+- `npm test` : 548 tests verts (530 à la 2.12.3). Dix-huit de plus, tous dans
   `tests/ashore.test.js`. Aucun test existant n'est modifié.
 - `npm run lint` : propre. `npm run build` : `dist/index.html` reconstruit.
 - `npm run smoke`, en entier : 370 vérifications vertes, comme à la 2.12.3.
-- Le singe, 10 000 ordres par scénario, sur les cinq : aucun problème, avec le contrôle de
-  plus (aucun groupe arrêté sur la terre de la carte).
+- Le singe, 10 000 ordres par scénario, sur les cinq, en Réaliste (`npm run fuzz`) puis en
+  Standard : aucun problème, avec le contrôle de plus (aucun groupe arrêté sur la terre de
+  la carte).
 - Le joueur automatique : dix parties rejouées sur la 2.12.2 et sur la 2.12.4, identiques
   (cinq sur l'Atlantique, deux sur Adlertag, deux sur Kanalkampf, une sur le 15 septembre).
   L'équilibre ne bouge pas.
@@ -1207,9 +1225,9 @@ dans le commit suivant.
 
 ### Questions
 
-1. **Deux caps sur douze traversent encore une langue de terre du port** avant de retrouver
-   la mer (dans l'estuaire de la Clyde). Je l'ai laissé : la carte ne connaît pas les passes
-   étroites, et le navire ne finit pas à terre. Veux-tu que je l'interdise aussi ?
+1. **Une étape au cap peut encore traverser une langue de terre de 5 km au plus, près d'un
+   port**, quand la mer revient derrière. Je l'ai laissé : la carte ne connaît pas les
+   passes étroites, et le navire ne finit pas à terre. Veux-tu que je l'interdise aussi ?
 2. **Un groupe qui s'arrête tout seul faute de chemin** (à court de mazout dans un bras de
    mer sans issue sur la carte) n'a pas sa ligne au journal du jeu. Veux-tu que j'en ajoute
    une ?
