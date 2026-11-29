@@ -219,6 +219,7 @@ export function removeMember(world, f, unitId, silent = false) {
       u.wingSlowest = null;
     } else {
       u.followEscort = null;
+      u.coastSaid = null;
       u.waitForGroup = false;
     }
   }
@@ -322,6 +323,7 @@ export function dissolveFormation(world, f) {
       u.wingSlowest = null;
     } else {
       u.followEscort = null;
+      u.coastSaid = null;
       u.waitForGroup = false;
     }
   }

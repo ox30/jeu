@@ -1271,11 +1271,12 @@ autrement qu'à la 2.12.4. Le singe et le joueur automatique ont tourné.
   avec leurs mots (plus bas) ; et un groupe déjà à sec, qui l'a dit en tombant à sec.
 - **Par radio**, la ligne paraît à la relève, quand le groupe reçoit l'ordre. Avant, le
   rapport disait seulement « n'a pas pu exécuter l'ordre reçu », sans raison.
-- **Une fois par envoi** : le groupe reste marqué « rentre », pour que le jeu ne redemande
-  pas à chaque regard. Un nouvel ordre « Rentrer au port », ou un chef qui change de port,
-  donne une nouvelle ligne.
-- **Sous silence radio**, la ligne donne la position du groupe, comme ses autres rapports
-  (« à court de mazout », « à sec ») : le groupe a rompu le silence pour le dire.
+- **Une fois, quand il s'arrête** : le groupe reste marqué « rentre », pour que le jeu ne
+  redemande pas à chaque regard. Tant qu'il est arrêté faute de chemin, un nouvel ordre
+  « Rentrer au port » ne la redit pas : la fiche répond.
+- **Sous silence radio**, quand c'est le jeu qui envoie le groupe au port, la ligne donne sa
+  position, comme ses autres rapports (« à court de mazout », « à sec ») : le groupe a rompu
+  le silence pour le dire. Pour un ordre reçu par radio, non.
 
 ### Un groupe d'une formation
 
@@ -1287,8 +1288,10 @@ Un tracé dessiné depuis un groupe d'un groupe de soutien va à son chef : le c
 - Sa ligne, au journal, dans le bandeau et dans la fiche : « … il s'arrête. Retirez-le de
   sa formation, puis tracez-lui une route à la main. » Le bouton « Retirer de la
   formation » est dans sa fiche.
-- La fiche nomme le groupe arrêté quand l'ordre va à toute la formation : « EG 2 : pas de
-  chemin de mer d'ici vers un port, arrêté. … »
+- Quand l'ordre va à toute la formation, la fiche nomme les groupes arrêtés : « EG 2 : pas
+  de chemin de mer d'ici vers un port, arrêté. À retirer de la formation, puis route à tracer
+  à la main. » Si c'est le chef, la fiche garde son message d'avant, sans nom ; le journal
+  le nomme.
 
 ### À court de mazout, et à sec
 
@@ -1312,7 +1315,9 @@ Ces deux rapports existaient, et disaient faux quand il n'y avait pas de chemin.
   tenir, pour un cas qui ne se présente qu'au fond d'un bras de mer.
 - **Le rapport de quart**, sous « À décider », ne propose plus « Rentrer au port » pour un
   groupe arrêté faute de chemin : le bouton ne pouvait rien. Il dit « EG 1 est arrêté, sans
-  chemin de mer vers un port. » (`pendingDecisions`, champ `noWay`).
+  chemin de mer vers un port. » (`pendingDecisions`, champ `noWay`). Un rapport déjà écrit
+  suit l'état du groupe : le bouton s'en va si le groupe n'a plus de chemin, et revient s'il
+  en a un.
 - **L'aide**, page « Autonomie », a un paragraphe de plus : quoi faire au fond d'un bras de
   mer, et ne pas y laisser un groupe tomber à sec.
 - Une fonction dit l'état « arrêté faute de chemin » pour tous : `stoppedNoWay`, dans
@@ -1332,7 +1337,8 @@ Trouvé en écrivant les tests, et laissé tel quel.
 - Où cela peut arriver, d'après le relevé de l'agent de relecture sur la côte ouest et
   l'Écosse, scénario Kanalkampf : 120 points de mer sur 8 790 n'ont pas de chemin, soit 1,4 %. Ce sont des lochs,
   Strangford, le loch Ryan, le Forth, le Tay, le fond du Moray Firth, Scapa Flow et le haut
-  de la Mersey. Les chenaux des ports et l'Atlantique n'en ont aucun.
+  de la Mersey. Les chenaux des ports n'en ont aucun (1 333 points regardés). L'Atlantique
+  non plus, mais regardé à grandes mailles (687 points).
 - Lui permettre un tracé à la main, à vitesse réduite, change une règle : la question est
   posée à Florian.
 
@@ -1346,9 +1352,11 @@ Trouvé par l'agent de relecture, présent à la 2.12.4.
   vos ordres ». Mesuré : 3 889 lignes en 8 heures pour un groupe dans le Firth of Clyde, son
   chef en mer d'Irlande.
 - **Corrigé** (`checkCoast`, dans `src/sim/convoy.js`) : un groupe qui suit son chef ne le
-  redit pas tant qu'il n'a pas quitté l'endroit de plus de 3 km (`navigation.coastLookaheadKm`).
-  Un champ de plus, `coastSaid`, effacé quand il a repris sa place derrière son chef. Même
-  mesure après : 1 ligne.
+  redit pas à moins de 3 km de l'endroit où il l'a dit (`navigation.coastLookaheadKm`). Un
+  champ de plus, `coastSaid`, effacé quand il reprend sa place derrière son chef, sort de la
+  formation ou entre au port. Même mesure après : 1 ligne.
+- Arrêté plus loin par une autre côte, il le dit : le test le remet à son point de départ,
+  son chef a avancé, et la côte l'arrête à une dizaine de kilomètres du premier endroit.
 - Un groupe seul, arrêté deux fois au même endroit par deux ordres du joueur, le dit deux
   fois, comme avant.
 - **Pas corrigé** : ce groupe ne contourne toujours pas la terre pour rejoindre son chef. Un
@@ -1360,11 +1368,66 @@ Trouvé par l'agent de relecture, présent à la 2.12.4.
 - **Un escorteur quitte un convoi qui s'arrête en mer** et attend des ordres : il rentre au
   port, sans ligne au journal (`keepStation`, dans `src/sim/naval.js`). Présent à la 2.12.4.
   La question est posée à Florian.
-- **Pas de bandeau pour la nouvelle ligne** : Florian a demandé une ligne au journal. Un
-  groupe arrêté par la côte a un bandeau ; celui-ci n'appelle le joueur qu'à la relève, par
-  « À décider ». La question est posée à Florian.
+- **Pas de bandeau pour la nouvelle ligne** : Florian a demandé une ligne au journal. Le
+  groupe n'appelle le joueur qu'à la relève, par « À décider ». La question est posée à
+  Florian.
+- **Des bandeaux qui se ferment tout seuls**, depuis le lot M2.10 : « Navires arrêtés avant
+  la côte », pour un convoi comme pour un groupe, et « Navires en attente d'ordres » pour un
+  groupe. La règle qui dit « le joueur a répondu » (`ANSWERED`, dans `src/ui/alertRules.js`)
+  ne cherche l'unité que parmi les convois, et tient un navire arrêté pour déjà reparti. Lu
+  dans le code et vérifié hors navigateur, pas vu dans une page. La question est posée à
+  Florian.
 - La fiche d'un groupe à sec propose encore ses ports, avec une distance prise jusqu'à
   l'entrée du chenal (`seaKmToPort`), même sans chemin. Plus ancien.
+
+### Relecture par un agent neuf
+
+Deux lectures par le même agent, sur une copie en lecture seule, avec ses propres scripts.
+
+**Première lecture**, sur le premier commit (`9f88bdd`) : rien de bloquant, quatre défauts à
+corriger, des remarques, deux défauts plus anciens.
+
+| Trouvé | Ce qui est fait |
+| --- | --- |
+| 1. Un groupe d'une formation recevait le conseil « Tracez-lui une route à la main », qu'il ne peut pas suivre | Sa ligne dit « Retirez-le de sa formation… » |
+| 2. « Rentrer au port » pour un groupe de soutien : le groupe arrêté n'avait aucune ligne, l'ordre du joueur étant muet | L'ordre du joueur donne la ligne |
+| 3. Par radio, le groupe lâchait son tracé et s'arrêtait, sans raison au journal | La ligne paraît à la relève |
+| 4. La fiche d'un groupe à sec lui conseillait encore un tracé | Un message propre au groupe à sec |
+| 5. Le bandeau « Escorte à court » d'un groupe bloqué ne se fermait plus une fois à sec | Il se ferme |
+| 6. Le rapport de quart proposait « Rentrer au port » à un groupe sans chemin | Plus de bouton |
+| 7. Pas de bandeau pour la nouvelle ligne | Laissé : question à Florian |
+| 8. Sous silence radio, la ligne donne la position du groupe | Gardé, et noté plus haut |
+| 9. Le test déplaçait le groupe en mer libre avant de lui tracer une route | Le tracé part du loch, en quatre points |
+| 10. Noms des groupes, liste de ce qui émet la ligne, aide en jeu | Corrigés |
+| Plus ancien : la côte dite des milliers de fois | Corrigé |
+| Plus ancien : un escorteur quitte sans le dire un convoi arrêté en mer | Laissé : question à Florian |
+
+**Seconde lecture**, sur le deuxième commit (`168e54b`) : les points 1 à 6 sont clos. Aucun
+navire ne bouge autrement : positions, états, routes, mazout et tirage au sort identiques à
+chaque seconde sur ses montages, la 2.12.4 comprise. Un défaut neuf, et des points mineurs.
+
+| Trouvé | Ce qui est fait |
+| --- | --- |
+| N1. Deux lignes identiques à la relève : un groupe hors de portée entend son chef et reçoit l'ordre par radio dans la même seconde | La ligne est dite quand le groupe s'arrête, pas tant qu'il est arrêté |
+| N2. Dans un rapport de quart déjà écrit, la marque « sans chemin » restait figée | Le rapport suit l'état du groupe |
+| N3. `coastSaid` n'était jamais oublié, et se déplaçait à chaque arrêt muet | Noté quand la ligne est dite ; oublié hors de la formation et au port |
+| N4. La position donnée sous silence radio : faux pour un ordre reçu par radio | Le journal le dit |
+| N5. « Retirez-le » après plusieurs noms ; le chef arrêté n'est pas nommé par la fiche | Texte refait ; le journal le dit |
+| N6. « L'Atlantique n'en a aucun » : plus fort que la mesure ; un bandeau annoncé qui se ferme tout seul | Le journal le dit ; le défaut des bandeaux est une question à Florian |
+
+Les corrections de la seconde lecture n'ont pas été relues par l'agent. Elles ont leurs
+tests.
+
+### Vérifications
+
+- `npm test` : 554 tests verts (548 à la 2.12.4). Les six de plus sont dans
+  `tests/ashore.test.js`. Aucun test existant n'est changé.
+- `npm run lint` : propre. `dist/index.html` reconstruit.
+- Essai de fumée entier : 370 vérifications, comme à la 2.12.4.
+- Singe : 10 000 ordres par scénario, sur les cinq, en Réaliste et en Standard, sans
+  problème. Un comptage à part, sur trois scénarios, n'a vu aucune des lignes nouvelles : le
+  singe ne les couvre pas, les tests oui.
+- Joueur automatique : dix parties rejouées sur la 2.12.2 et sur la 2.12.5, identiques.
 
 ### À faire
 

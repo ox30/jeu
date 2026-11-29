@@ -166,6 +166,7 @@ function enterPort(world, e, port) {
   e.lineIntoPort = false;
   e.homeWith = null;
   e.homeAsked = null;
+  e.coastSaid = null; // (convoy.js, checkCoast)
   e.portId = port.id;
   e.x = port.x;
   e.y = port.y;
@@ -284,10 +285,13 @@ function inStationOf(world, e) {
  * Returns whether there is a way. (2.12.4.) With none, the group stops where it is and waits:
  * before, it kept the route it had, and followed it as if it led home. (2.12.5.) And the
  * journal says so (`escortNoWay`, with `member` for a group that must first be taken out of
- * its support group), unless the caller says it itself (`quiet`): the low-fuel and dry
- * reports, which have their own words.
+ * its support group), once, when the group stops; unless the caller says it itself
+ * (`quiet`): the low-fuel and dry reports, which have their own words.
  */
 export function sendEscortHome(world, e, portId = null, { quiet = false } = {}) {
+  // Already stopped for want of a way: asked again (its leader heard at the relief and the
+  // order by radio delivered in the same second, a second click), it has nothing new to say.
+  const already = stoppedNoWay(e);
   let port = portId ? world.byId.port.get(portId) : null;
   let way = port ? homeRoute(world, e, port) : null;
   if (!way) {
@@ -329,7 +333,7 @@ export function sendEscortHome(world, e, portId = null, { quiet = false } = {}) 
   e.routeLocked = 0;
   e.destination = null;
   // (Not a group out of fuel: it said so when it ran dry, and cannot be drawn a route.)
-  if (!quiet && e.kind === 'escort' && !e.dry) emit(world, 'escortNoWay', { escort: e.name, escortId: e.id, x: e.x, y: e.y, member: inStationOf(world, e) });
+  if (!quiet && !already && e.kind === 'escort' && !e.dry) emit(world, 'escortNoWay', { escort: e.name, escortId: e.id, x: e.x, y: e.y, member: inStationOf(world, e) });
   return false;
 }
 

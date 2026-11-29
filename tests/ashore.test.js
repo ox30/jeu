@@ -18,6 +18,7 @@ import { sinkShips } from '../src/sim/naval.js';
 import { orderEscortHome } from '../src/ui/actions.js';
 import { eventMessage } from '../src/ui/messages.js';
 import { alertAnswered, alertFor } from '../src/ui/alertRules.js';
+import { reportHtml } from '../src/ui/watchPanel.js';
 import { escortStateText } from '../src/ui/format.js';
 import { restore, snapshot } from '../src/save/game.js';
 
@@ -299,7 +300,7 @@ test('« Rentrer au port » with no way: the journal names the group that stops,
   orderEscortHome(app, lead);
   assert.equal(lead.destination, 'liverpool', 'the leader goes in');
   assert.equal(stoppedNoWay(member), true);
-  assert.equal(app.sheetMessage.text, "EG 2 : pas de chemin de mer d'ici vers un port, arrêté. Retirez-le de la formation, puis tracez-lui une route à la main.");
+  assert.equal(app.sheetMessage.text, "EG 2 : pas de chemin de mer d'ici vers un port, arrêté. À retirer de la formation, puis route à tracer à la main.");
   const none = run(w, 60).filter((x) => x.type === 'escortNoWay');
   assert.equal(none.length, 1, 'said once');
   assert.equal(none[0].escortId, member.id);
@@ -342,6 +343,11 @@ test('« Rentrer au port » with no way: the journal names the group that stops,
   assert.equal(lone.length, 1);
   assert.equal(lone[0].member, false);
   assert.equal(eventMessage(o, lone[0]).text, "Le 1er groupe d'escorte n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main.");
+  // Told again while it is stopped: the sheet answers again, the journal has said it.
+  appO.sheetMessage = null;
+  orderEscortHome(appO, told, 'liverpool');
+  assert.match(appO.sheetMessage.text, /^Pas de chemin de mer d'ici vers un port : le groupe s'arrête\./);
+  assert.equal(run(o, 5).filter((x) => x.type === 'escortNoWay').length, 0);
 });
 
 test('« Rentrer au port » by radio, with no way: the journal gives the reason at the relief', () => {
@@ -362,18 +368,83 @@ test('« Rentrer au port » by radio, with no way: the journal gives the reason 
   assert.match(eventMessage(w, why[0]).text, /n'a pas de chemin de mer vers un port : il s'arrête\. Tracez-lui une route à la main\./);
   assert.equal(stoppedNoWay(e), true);
   assert.equal(watchFamily('escortNoWay'), 'escort', 'the watch report keeps the line');
+  // A support group sent in by the page, a member out of touch with no way, the leader still
+  // at sea at the relief: the member hears its leader and gets its order in the same second.
+  // It stops once, and says it once.
+  const s = supportGroup();
+  const [lx, ly] = at(-5.6, 53.9);
+  Object.assign(s.lead, { x: lx, y: ly, px: lx, py: ly });
+  const [mx, my] = at(-4.2, 57.5);
+  Object.assign(s.member, { x: mx, y: my, px: mx, py: my });
+  orderEscortHome({ world: s.w, dirtyPanels: false }, s.lead);
+  run(s.w, 2 * H - 1);
+  assert.equal(s.lead.state, 'atSea');
+  assert.equal(s.lead.homeward, true);
+  const both = run(s.w, 2).filter((x) => x.type === 'escortNoWay' && x.escortId === s.member.id);
+  assert.equal(both.length, 1, `${both.length} lines`);
+  assert.equal(both[0].member, true);
+  assert.equal(stoppedNoWay(s.member), true);
+});
+
+test('the watch report: a group stopped for want of a way is not offered « Rentrer au port », whenever it was written', () => {
+  const w = makeKanalkampf();
+  const e = groupAt(w, 'eg1', -5.4, 55.992);
+  // The report is written while the group simply waits, at the end of a short line in the loch.
+  assert.equal(routeConvoy(w, e, [at(-5.39, 55.975)]).ok, true);
+  run(w, 4 * H, (x) => x.type === 'watchReport');
+  const report = w.watch.reports.at(-1);
+  const app = { world: w, dirtyPanels: false };
+  const line = () => reportHtml(app, report).split('</li>').find((l) => /EG 1 /.test(l) && /data-watch="see"/.test(l)) || '';
+  assert.match(line(), /EG 1 a fini ses ordres et attend en mer\./);
+  assert.match(line(), /data-watch="home"/);
+  // Its button pressed: no way. The same report says so now, and no longer offers the button.
+  orderEscortHome(app, e);
+  assert.equal(stoppedNoWay(e), true);
+  assert.match(line(), /EG 1 est arrêté, sans chemin de mer vers un port\./);
+  assert.doesNotMatch(line(), /data-watch="home"/);
+  // A report written while it is stopped there says the same.
+  run(w, 4 * H, (x) => x.type === 'watchReport');
+  const later = w.watch.reports.at(-1);
+  const laterLine = () => reportHtml(app, later).split('</li>').find((l) => /EG 1 /.test(l) && /data-watch="see"/.test(l)) || '';
+  assert.equal(later.decisions.find((d) => d.unitId === 'eg1').noWay, true);
+  assert.match(laterLine(), /EG 1 est arrêté, sans chemin de mer vers un port\./);
+  // Out in open water and waiting there, the button is back, in that report too.
+  const [ox, oy] = at(-5.3, 55.3);
+  Object.assign(e, { x: ox, y: oy, px: ox, py: oy, homeward: false });
+  assert.match(laterLine(), /EG 1 a fini ses ordres et attend en mer\./);
+  assert.match(laterLine(), /data-watch="home"/);
 });
 
 test('a member kept from its leader by a land says once that the coast stopped it', () => {
   // (Older than 2.12.5.) Set going again by its leader at every look, and stopped again at the
   // same coast, it said so several times a minute: thousands of lines in the journal.
-  const { w, lead, member } = supportGroup();
+  const { w, lead, member, f } = supportGroup();
   const [mx, my] = at(-5.0, 55.4); // the Firth of Clyde: Galloway lies between it and the leader
   Object.assign(member, { x: mx, y: my, px: mx, py: my });
-  assert.equal(routeConvoy(w, lead, [at(-4.6, 53.9), at(-5.4, 54.2)]).ok, true);
+  // (A long line down the Irish Sea: the leader is still sailing at the end of this test.)
+  assert.equal(routeConvoy(w, lead, [at(-4.6, 53.9), at(-5.4, 54.2), at(-5.6, 53.0), at(-6.0, 51.5)]).ok, true);
   const stops = run(w, 4 * H).filter((x) => x.type === 'convoyStopped' && x.convoyId === member.id);
   assert.equal(stops.length, 1, `${stops.length} lines`);
   assert.equal(w.terrain.isLand(member.x, member.y), false);
+  assert.ok(member.coastSaid, 'where it said it');
+  assert.ok(distance(member.x, member.y, ...member.coastSaid) < w.rules.navigation.coastLookaheadKm);
+  // A game saved there and loaded again is the same game, and stays quiet.
+  const snap = JSON.parse(JSON.stringify(snapshot(w)));
+  const back = makeKanalkampf();
+  restore(back, snap);
+  assert.deepEqual(JSON.parse(JSON.stringify(snapshot(back))), snap);
+  assert.equal(run(back, H).filter((x) => x.type === 'convoyStopped' && x.convoyId === member.id).length, 0);
+  // Stopped at another place, it says so. Put back where it started: its leader has sailed on,
+  // the bearing is another, and the coast stops it some ten kilometres from the first place.
+  const first = member.coastSaid;
+  Object.assign(member, { x: mx, y: my, px: mx, py: my });
+  const elsewhere = run(w, 3 * H).filter((x) => x.type === 'convoyStopped' && x.convoyId === member.id);
+  assert.equal(lead.state, 'atSea', 'the leader still sails');
+  assert.equal(elsewhere.length, 1, `${elsewhere.length} lines`);
+  assert.ok(distance(...member.coastSaid, ...first) > w.rules.navigation.coastLookaheadKm);
+  // Out of the formation, what it said is forgotten.
+  removeMember(w, f, member.id);
+  assert.equal(member.coastSaid, null);
   // A group on its own, stopped twice at the same place by two orders of the player, says it twice.
   const k = makeKanalkampf();
   const g = groupAt(k, 'eg1', -5.0, 55.4);

@@ -299,9 +299,11 @@ function checkCoast(world, u) {
   // (2.12.5.) A group in station is set going again by its leader at every look
   // (formations.js): stopped again where it was, it does not say so again. (Before, a member
   // kept from its leader by a land said it several times a minute, for as long as that lasted.)
+  // (`coastSaid`: where it last said it; forgotten in station, out of the formation, in port.)
   const again = Boolean(u.followEscort && u.coastSaid && distance(u.x, u.y, u.coastSaid[0], u.coastSaid[1]) < N.coastLookaheadKm);
+  if (again) return true;
   if (u.followEscort) u.coastSaid = [u.x, u.y];
-  if (!again) emit(world, 'convoyStopped', { convoy: u.name, convoyId: u.id, x: ax, y: ay, unitKind: u.kind });
+  emit(world, 'convoyStopped', { convoy: u.name, convoyId: u.id, x: ax, y: ay, unitKind: u.kind });
   return true;
 }
 

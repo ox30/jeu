@@ -139,7 +139,11 @@ function intelText(w, r) {
 
 /** One decision: its sentence and the buttons that answer it (when it still waits). */
 function decisionHtml(w, d, live) {
-  const still = live.some((x) => x.key === d.key);
+  const now = live.find((x) => x.key === d.key);
+  const still = Boolean(now);
+  // (What the decision is now, when it still waits: a group that only waited when the report
+  // was written may have no way home since, and the other way round.)
+  if (now) d = { ...d, noWay: now.noWay };
   const name = d.unitKind === 'convoy' ? convoyName(w, d.unitId) : escortShort(w, d.unitId);
   let text;
   const buttons = [];
