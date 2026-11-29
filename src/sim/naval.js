@@ -268,12 +268,24 @@ export function portChoices(world, e) {
   return list.sort((a, b) => a.km - b.km);
 }
 
+/** Stopped for want of a way by sea into a port (sendEscortHome): marked homeward, going nowhere. */
+export function stoppedNoWay(e) {
+  return e.state === 'waiting' && Boolean(e.homeward) && !e.destination;
+}
+
+/** A member of a support group, not its leader: its orders come through the leader, and it cannot be drawn a route of its own. */
+function inStationOf(world, e) {
+  const f = e.formation ? (world.formations || []).find((x) => x.id === e.formation) : null;
+  return Boolean(f && f.members[0] !== e.id);
+}
+
 /**
  * Sends the group into a port (the one given, or the nearest by sea), around the land.
  * Returns whether there is a way. (2.12.4.) With none, the group stops where it is and waits:
  * before, it kept the route it had, and followed it as if it led home. (2.12.5.) And the
- * journal says so (`escortNoWay`), unless the caller says it itself (`quiet`): an order of
- * the player answered at once, or the low-fuel and dry reports, which have their own words.
+ * journal says so (`escortNoWay`, with `member` for a group that must first be taken out of
+ * its support group), unless the caller says it itself (`quiet`): the low-fuel and dry
+ * reports, which have their own words.
  */
 export function sendEscortHome(world, e, portId = null, { quiet = false } = {}) {
   let port = portId ? world.byId.port.get(portId) : null;
@@ -317,7 +329,7 @@ export function sendEscortHome(world, e, portId = null, { quiet = false } = {}) 
   e.routeLocked = 0;
   e.destination = null;
   // (Not a group out of fuel: it said so when it ran dry, and cannot be drawn a route.)
-  if (!quiet && e.kind === 'escort' && !e.dry) emit(world, 'escortNoWay', { escort: e.name, escortId: e.id, x: e.x, y: e.y });
+  if (!quiet && e.kind === 'escort' && !e.dry) emit(world, 'escortNoWay', { escort: e.name, escortId: e.id, x: e.x, y: e.y, member: inStationOf(world, e) });
   return false;
 }
 
@@ -376,7 +388,7 @@ function turnsHomeForFuel(world, e) {
   // (2.12.5: `noWay` when there is no way home by sea: the report does not say it goes home.)
   const way = sendEscortHome(world, e, null, { quiet: true });
   emit(world, 'escortLowFuel', {
-    escort: e.name, escortId: e.id, convoy: left ? left.name : null, convoyId: left ? left.id : null, x, y, noWay: !way,
+    escort: e.name, escortId: e.id, convoy: left ? left.name : null, convoyId: left ? left.id : null, x, y, noWay: !way, member: !way && inStationOf(world, e),
   });
   return true;
 }
@@ -458,6 +470,7 @@ function followLeader(world, e, dt) {
     e.y = ty;
     e.heading = leader.heading;
     e.course = leader.heading;
+    e.coastSaid = null; // (convoy.js, checkCoast)
     return true;
   }
   e.course = bearing(e.x, e.y, tx, ty);

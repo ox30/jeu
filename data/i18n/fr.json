@@ -128,6 +128,7 @@
     "decide": {
       "reach": "{convoy} navigue sans escorte, à {km} km de vos groupes prêts au port.",
       "waitingEscort": "{name} a fini ses ordres et attend en mer.",
+      "waitingNoWay": "{name} est arrêté, sans chemin de mer vers un port.",
       "waitingConvoy": "{name} est arrêté et attend des ordres.",
       "charges": "{name} n'a plus de grenades près de {convoy} : il fait encore plonger, mais ne coulera plus rien.",
       "chargesAlone": "{name} n'a plus de grenades : il fait encore plonger, mais ne coulera plus rien.",
@@ -301,6 +302,8 @@
       "shipEnd": "Trop tard : le groupe est déjà dans les eaux du port.",
       "shipEndNoWay": "Pas possible depuis ce tracé : la carte n'a pas de chemin de mer pour cela.",
       "shipHomeNoWay": "Pas de chemin de mer d'ici vers un port : le groupe s'arrête. Tracez-lui une route à la main.",
+      "shipHomeNoWayMember": "{names} : pas de chemin de mer d'ici vers un port, arrêté. Retirez-le de la formation, puis tracez-lui une route à la main.",
+      "shipHomeNoWayDry": "Pas de chemin de mer d'ici vers un port : à sec, le groupe reste où il est.",
       "rallyOnLand": "Le point de rendez-vous d'un groupe de soutien doit être en mer."
     },
     "join": "Rejoindre {convoy}",
@@ -880,7 +883,9 @@
     "escortRadar": "Le {escort} a reçu à {port} un des premiers radars : il voit un U-Boot en surface à 2 km, de nuit comme de jour, et repère plus sûrement celui qui vient d'attaquer.",
     "escortLowFuel": "Le {escort} est à court de mazout et rentre.",
     "escortLowFuelNoWay": "Le {escort} est à court de mazout, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main.",
+    "escortLowFuelNoWayMember": "Le {escort} est à court de mazout, mais n'a pas de chemin de mer vers un port : il s'arrête. Retirez-le de sa formation, puis tracez-lui une route à la main.",
     "escortNoWay": "Le {escort} n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main.",
+    "escortNoWayMember": "Le {escort} n'a pas de chemin de mer vers un port : il s'arrête. Retirez-le de sa formation, puis tracez-lui une route à la main.",
     "escortDry": "{escort} n'a plus de mazout : il rentre à {port} à {kn} nœuds au plus.",
     "escortDryNoWay": "{escort} n'a plus de mazout et pas de chemin de mer vers un port : il reste où il est.",
     "escortDryConvoy": "{escort} n'a plus de mazout : il laisse {convoy} et rentre à {port} à {kn} nœuds au plus.",
@@ -1512,7 +1517,8 @@
           "id": "autonomie",
           "title": "Autonomie",
           "text": [
-            "Un groupe rentre de lui-même quand il ne lui reste que de quoi regagner le port le plus proche, plus un jour de marge (« Retour au port » montre la distance et le temps pour chaque port). Si vous le retenez en mer et que son mazout s'épuise, il quitte tout, convoi compris, et se traîne au port le plus proche à 7 nœuds au plus : vous ne pouvez plus que choisir son port."
+            "Un groupe rentre de lui-même quand il ne lui reste que de quoi regagner le port le plus proche, plus un jour de marge (« Retour au port » montre la distance et le temps pour chaque port). Si vous le retenez en mer et que son mazout s'épuise, il quitte tout, convoi compris, et se traîne au port le plus proche à 7 nœuds au plus : vous ne pouvez plus que choisir son port.",
+            "Au fond d'un bras de mer, la carte n'a parfois pas de chemin de mer vers un port. Le groupe s'arrête alors et le journal le dit : tracez-lui une route à la main jusqu'à la mer libre, puis renvoyez-le au port. Un groupe d'une formation en est d'abord retiré. Ne le laissez pas tomber à sec là : un groupe à sec ne reçoit plus de tracé, il y reste."
           ]
         },
         {
@@ -2459,7 +2465,8 @@
       "title": "Escorte à court",
       "text": "{escort} doit rentrer se ravitailler : {convoy} n'a plus d'escorte.",
       "alone": "{escort} doit rentrer se ravitailler.",
-      "noWay": "{escort} doit rentrer se ravitailler, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main."
+      "noWay": "{escort} doit rentrer se ravitailler, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main.",
+      "noWayMember": "{escort} doit rentrer se ravitailler, mais n'a pas de chemin de mer vers un port : il s'arrête. Retirez-le de sa formation, puis tracez-lui une route à la main."
     },
     "seaStop": {
       "title": "Convoi attaqué",

@@ -718,8 +718,9 @@ export function huntPlot(world, e, plotId) {
 export function escortHome(world, e, portId = null) {
   if (!['atSea', 'escorting', 'waiting', 'hunting'].includes(e.state)) return false;
   if (e.state === 'hunting') endHunt(world, e, false, 'order');
-  // (The sheet, or the radio report of an order not carried out, says when there is no way.)
-  return sendEscortHome(world, e, portId, { quiet: true });
+  // (2.12.5: with no way by sea, the journal names the group that stops: for a support group
+  // sent in, the sheet names none; by radio, the report of an order not carried out gives no reason.)
+  return sendEscortHome(world, e, portId);
 }
 
 // ---- training -------------------------------------------------------------------------

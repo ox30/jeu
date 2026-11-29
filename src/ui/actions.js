@@ -510,15 +510,20 @@ export function orderEscortHome(app, escort, portId = null) {
   // nearest to its leader, for all. They go into the same port.
   const nearest = !portId && groups.length > 1 ? portChoices(app.world, groups[0])[0] : null;
   const port = portId || (nearest ? nearest.port.id : null);
-  let noWay = false;
+  const stopped = [];
   for (const e of groups) {
     // (A group in port or refitting is not sent: no order, and no word of a way.)
     const asked = ['atSea', 'escorting', 'waiting', 'hunting'].includes(e.state);
     const sent = shipOrder(app, e, 'home', port);
-    if (asked && sent.via !== 'radio' && !sent.ok) noWay = true;
+    if (asked && sent.via !== 'radio' && !sent.ok) stopped.push(e);
   }
   // (2.12.4.) No way by sea from where it is: it has stopped, and the sheet says what to do.
-  if (noWay) sheetMessage(app, t('orders.errors.shipHomeNoWay'));
+  // (2.12.5.) What it can do: a member of a support group is first taken out of it (a line
+  // drawn from it goes to its leader); a group out of fuel cannot be drawn a route at all.
+  const members = stopped.filter((e) => !e.dry && e !== groups[0]);
+  if (members.length) sheetMessage(app, t('orders.errors.shipHomeNoWayMember', { names: members.map((e) => e.short || e.name).join(', ') }));
+  else if (stopped.some((e) => !e.dry)) sheetMessage(app, t('orders.errors.shipHomeNoWay'));
+  else if (stopped.length) sheetMessage(app, t('orders.errors.shipHomeNoWayDry'));
   app.dirtyPanels = true;
 }
 

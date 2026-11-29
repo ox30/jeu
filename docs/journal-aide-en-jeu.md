@@ -1251,21 +1251,44 @@ jour : la règle du 28 novembre est dans le cahier des charges.
 | 1. Interdire aussi la traversée d'une langue de terre de 5 km près d'un port ? | Non : rien ne change |
 | 2. Une ligne au journal du jeu quand un groupe s'arrête tout seul faute de chemin ? | Fait : voir plus bas |
 
-Cette version touche la simulation (`src/sim`), pour un événement de plus : le singe et le
-joueur automatique ont tourné.
+Cette version touche la simulation (`src/sim`), pour des événements : aucun navire ne bouge
+autrement qu'à la 2.12.4. Le singe et le joueur automatique ont tourné.
 
 ### La ligne
 
 - **Un événement de plus**, `escortNoWay`, émis par `sendEscortHome` (`src/sim/naval.js`)
-  quand il n'y a pas de chemin de mer vers un port. Sa ligne : « Le {escort} n'a pas de
-  chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main. »
-- **Qui l'émet** : un groupe envoyé au port avec le chef de son groupe de soutien, après
-  une chasse, au bout d'un tracé qui finit par « Entrer au port », au bout de ses étapes
-  dans le cercle d'un port.
-- **Qui ne l'émet pas** : l'ordre « Rentrer au port » du joueur. En direct, la fiche le dit
-  déjà ; par radio, le rapport « n'a pas pu exécuter l'ordre reçu » le dit à la relève.
-- **Une fois** : le groupe reste marqué « rentre », pour que le jeu ne redemande pas à
-  chaque regard. Tout ordre du joueur lève cette marque.
+  quand il n'y a pas de chemin de mer vers un port. Sa ligne : « Le 2e groupe d'escorte
+  n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main. »
+- **Qui l'émet**, c'est-à-dire tout ce qui envoie un groupe au port :
+  - l'ordre « Rentrer au port » du joueur, en direct ou par radio ;
+  - le chef de son groupe de soutien qui entre au port, ou un groupe de la formation qui
+    rentre faute de mazout (`src/sim/formations.js`) ;
+  - la fin d'une chasse sur le chemin du port (`src/sim/asw.js`) ;
+  - le bout d'un tracé qui finit par « Entrer au port », ou de ses étapes dans le cercle
+    d'un port ;
+  - son convoi qui n'est plus en mer.
+- **Qui ne l'émet pas** : les rapports « à court de mazout » et « à sec », qui le disent
+  avec leurs mots (plus bas) ; et un groupe déjà à sec, qui l'a dit en tombant à sec.
+- **Par radio**, la ligne paraît à la relève, quand le groupe reçoit l'ordre. Avant, le
+  rapport disait seulement « n'a pas pu exécuter l'ordre reçu », sans raison.
+- **Une fois par envoi** : le groupe reste marqué « rentre », pour que le jeu ne redemande
+  pas à chaque regard. Un nouvel ordre « Rentrer au port », ou un chef qui change de port,
+  donne une nouvelle ligne.
+- **Sous silence radio**, la ligne donne la position du groupe, comme ses autres rapports
+  (« à court de mazout », « à sec ») : le groupe a rompu le silence pour le dire.
+
+### Un groupe d'une formation
+
+Un tracé dessiné depuis un groupe d'un groupe de soutien va à son chef : le conseil
+« Tracez-lui une route à la main » ne peut pas être suivi tel quel.
+
+- Les événements `escortNoWay` et `escortLowFuel` portent `member` pour un groupe qui n'est
+  pas le chef de sa formation.
+- Sa ligne, au journal, dans le bandeau et dans la fiche : « … il s'arrête. Retirez-le de
+  sa formation, puis tracez-lui une route à la main. » Le bouton « Retirer de la
+  formation » est dans sa fiche.
+- La fiche nomme le groupe arrêté quand l'ordre va à toute la formation : « EG 2 : pas de
+  chemin de mer d'ici vers un port, arrêté. … »
 
 ### À court de mazout, et à sec
 
@@ -1273,19 +1296,27 @@ Ces deux rapports existaient, et disaient faux quand il n'y avait pas de chemin.
 
 | Rapport | Avant, sans chemin | Maintenant, sans chemin |
 | --- | --- | --- |
-| À court de mazout, au journal | « Le EG 1 est à court de mazout et rentre. » | « Le EG 1 est à court de mazout, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main. » |
-| À court, dans le bandeau | « EG 1 doit rentrer se ravitailler. » | « EG 1 doit rentrer se ravitailler, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main. » |
-| À sec, au journal et dans le bandeau | « EG 1 n'a plus de mazout : il rentre à  à … nœuds au plus. », avec un nom de port vide | « EG 1 n'a plus de mazout et pas de chemin de mer vers un port : il reste où il est. » |
+| À court de mazout, au journal | « Le 1er groupe d'escorte est à court de mazout et rentre. » | « Le 1er groupe d'escorte est à court de mazout, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main. » |
+| À court, dans le bandeau | « 1er groupe d'escorte doit rentrer se ravitailler. » | « 1er groupe d'escorte doit rentrer se ravitailler, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main. » |
+| À sec, au journal et dans le bandeau | « 1er groupe d'escorte n'a plus de mazout : il rentre à  à … nœuds au plus. », avec un nom de port vide | « 1er groupe d'escorte n'a plus de mazout et pas de chemin de mer vers un port : il reste où il est. » |
 | À sec, dans la fiche | « À sec : rentre au port à … nœuds », et « À sec : rentre au port le plus proche… » | « À sec : arrêté, sans chemin de mer vers un port », et « À sec, et pas de chemin de mer vers un port : le groupe reste où il est. » |
 | À sec, dans le rapport de quart | « à sec, rentre à  », avec un nom de port vide | « à sec, arrêté sans chemin de mer vers un port » |
 
 - Les deux événements portent un champ de plus, `noWay`. Avec un chemin, rien ne change.
 - **Le bandeau « Escorte à court » reste affiché** tant que le groupe n'est pas en route vers
   un port (`inPortOrHomeward`, dans `src/ui/alertRules.js`). Avant, le jeu le croyait
-  reparti, puisqu'il portait la marque « rentre ». La même règle vaut pour le bandeau
-  « Escorte sans grenades ».
+  reparti, puisqu'il portait la marque « rentre ». Il se ferme si le groupe tombe à sec : le
+  bandeau « Escorte à sec » prend sa place. La même règle vaut pour le bandeau « Escorte
+  sans grenades ».
 - Sans chemin, le bandeau ne dit pas que le convoi n'a plus d'escorte : une ligne de moins à
   tenir, pour un cas qui ne se présente qu'au fond d'un bras de mer.
+- **Le rapport de quart**, sous « À décider », ne propose plus « Rentrer au port » pour un
+  groupe arrêté faute de chemin : le bouton ne pouvait rien. Il dit « EG 1 est arrêté, sans
+  chemin de mer vers un port. » (`pendingDecisions`, champ `noWay`).
+- **L'aide**, page « Autonomie », a un paragraphe de plus : quoi faire au fond d'un bras de
+  mer, et ne pas y laisser un groupe tomber à sec.
+- Une fonction dit l'état « arrêté faute de chemin » pour tous : `stoppedNoWay`, dans
+  `src/sim/naval.js`.
 
 ### Un groupe à sec et sans chemin est bloqué
 
@@ -1294,12 +1325,46 @@ Trouvé en écrivant les tests, et laissé tel quel.
 - Un groupe à sec ne reçoit ni tracé ni étapes : « Plus de mazout : le groupe ne peut que
   rentrer au port » (`routeConvoy`, `addLeg`). C'est la règle d'avant.
 - Sans chemin de mer vers un port, il ne peut donc plus rien faire. Le conseil « Tracez-lui
-  une route à la main » serait faux : les textes du groupe à sec ne le donnent pas, et
-  `escortNoWay` n'est pas émis pour lui.
+  une route à la main » serait faux : les textes du groupe à sec ne le donnent pas, ni au
+  journal, ni dans le bandeau, ni dans la fiche, et `escortNoWay` n'est pas émis pour lui.
 - Le rapport « à court de mazout » arrive un jour de mer avant : c'est là que le joueur peut
   encore le sortir.
+- Où cela peut arriver, d'après le relevé de l'agent de relecture sur la côte ouest et
+  l'Écosse, scénario Kanalkampf : 120 points de mer sur 8 790 n'ont pas de chemin, soit 1,4 %. Ce sont des lochs,
+  Strangford, le loch Ryan, le Forth, le Tay, le fond du Moray Firth, Scapa Flow et le haut
+  de la Mersey. Les chenaux des ports et l'Atlantique n'en ont aucun.
 - Lui permettre un tracé à la main, à vitesse réduite, change une règle : la question est
   posée à Florian.
+
+### Un défaut plus ancien : la côte dite des milliers de fois
+
+Trouvé par l'agent de relecture, présent à la 2.12.4.
+
+- Un groupe d'une formation, séparé de son chef par une terre, met le cap droit sur lui.
+  La côte l'arrête, la formation le relance au regard suivant, la côte l'arrête encore.
+- À chaque arrêt, le journal écrivait « la côte est droit devant, le groupe stoppe et attend
+  vos ordres ». Mesuré : 3 889 lignes en 8 heures pour un groupe dans le Firth of Clyde, son
+  chef en mer d'Irlande.
+- **Corrigé** (`checkCoast`, dans `src/sim/convoy.js`) : un groupe qui suit son chef ne le
+  redit pas tant qu'il n'a pas quitté l'endroit de plus de 3 km (`navigation.coastLookaheadKm`).
+  Un champ de plus, `coastSaid`, effacé quand il a repris sa place derrière son chef. Même
+  mesure après : 1 ligne.
+- Un groupe seul, arrêté deux fois au même endroit par deux ordres du joueur, le dit deux
+  fois, comme avant.
+- **Pas corrigé** : ce groupe ne contourne toujours pas la terre pour rejoindre son chef. Un
+  groupe qui rejoint un convoi, lui, la contourne (`steerForConvoy`). La question est posée
+  à Florian.
+
+### Vu, et laissé
+
+- **Un escorteur quitte un convoi qui s'arrête en mer** et attend des ordres : il rentre au
+  port, sans ligne au journal (`keepStation`, dans `src/sim/naval.js`). Présent à la 2.12.4.
+  La question est posée à Florian.
+- **Pas de bandeau pour la nouvelle ligne** : Florian a demandé une ligne au journal. Un
+  groupe arrêté par la côte a un bandeau ; celui-ci n'appelle le joueur qu'à la relève, par
+  « À décider ». La question est posée à Florian.
+- La fiche d'un groupe à sec propose encore ses ports, avec une distance prise jusqu'à
+  l'entrée du chenal (`seaKmToPort`), même sans chemin. Plus ancien.
 
 ### À faire
 

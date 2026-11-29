@@ -5,13 +5,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { data, makeKanalkampf, makeWorld, run, runTo } from './helpers.js';
 import { setDictionary, t } from '../src/core/i18n.js';
-import { distance, project } from '../src/sim/geo.js';
+import { bearing, distance, project } from '../src/sim/geo.js';
 import { routeConvoy } from '../src/sim/convoy.js';
 import { sendOrder } from '../src/sim/comms.js';
 import { addLeg, escortHome, joinConvoy } from '../src/sim/orders.js';
-import { addMember, newFormation } from '../src/sim/formations.js';
+import { addMember, newFormation, removeMember } from '../src/sim/formations.js';
 import { armRally, newRally, setDeparture, setRallyPoint } from '../src/sim/rally.js';
-import { sendEscortHome, setShipEndAction } from '../src/sim/naval.js';
+import { sendEscortHome, setShipEndAction, stoppedNoWay } from '../src/sim/naval.js';
+import { pendingDecisions, watchFamily } from '../src/sim/watch.js';
 import { fillMissingFields } from '../src/sim/entities.js';
 import { sinkShips } from '../src/sim/naval.js';
 import { orderEscortHome } from '../src/ui/actions.js';
@@ -201,9 +202,10 @@ test('a ship at sea in a loch the chart has no way out of is not sent across the
   assert.equal(secondsOnLand(w, e, 600), 0);
 });
 
-test('a group that stops by itself for want of a way home: the journal says so', () => {
-  // (2.12.5, Florian's answer of 29 November 2026. Loch Fyne: at sea, with no way out on the chart.)
-  // Short of fuel: the report does not say it goes home.
+// ---- 2.12.5: a group that stops for want of a way by sea says so (Florian, 29 November 2026) ----
+// Loch Fyne (lon −5.4, lat 55.992): at sea, with no way out on the chart of the routes.
+
+test('short of fuel with no way home: the journal and the alert say so, and a line by hand is the way out', () => {
   const w = makeKanalkampf();
   const e = groupAt(w, 'eg1', -5.4, 55.992);
   e.endurance = 6 * H; // far below what a way home and a day to spare take
@@ -211,23 +213,29 @@ test('a group that stops by itself for want of a way home: the journal says so',
   const low = events.find((x) => x.type === 'escortLowFuel');
   assert.ok(low, 'the low-fuel report');
   assert.equal(low.noWay, true);
-  assert.equal(e.state, 'waiting');
+  assert.equal(low.member, false);
+  assert.equal(stoppedNoWay(e), true);
   const said = eventMessage(w, low).text;
-  assert.match(said, /à court de mazout, mais n'a pas de chemin de mer vers un port : il s'arrête\. Tracez-lui une route à la main\./);
-  assert.doesNotMatch(said, /et rentre/);
+  assert.equal(said, "Le 1er groupe d'escorte est à court de mazout, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main.");
   assert.equal(events.filter((x) => x.type === 'escortNoWay').length, 0, 'one line, not two');
   // The alert says the same, and stays open: the group is marked homeward, but goes nowhere.
   const alert = alertFor(w, { ...low, live: true }, new Map());
   assert.equal(alert.variant, 'noWay');
-  assert.match(t(`alerts.${alert.type}.${alert.variant}`, alert.params), /doit rentrer se ravitailler, mais n'a pas de chemin de mer vers un port : il s'arrête\./);
-  assert.equal(e.homeward, true);
+  assert.match(t(`alerts.${alert.type}.${alert.variant}`, alert.params), /doit rentrer se ravitailler, mais n'a pas de chemin de mer vers un port : il s'arrête\. Tracez-lui/);
   assert.equal(alertAnswered(w, alert), false, 'still to be answered');
-  // A line drawn by hand to the open sea is not yet the way home; the order home, there, is.
-  const [ox, oy] = at(-5.6, 55.2);
-  Object.assign(e, { x: ox, y: oy, px: ox, py: oy });
-  assert.equal(routeConvoy(w, e, [at(-5.7, 55.0)]).ok, true, 'short of fuel, it can still be drawn a route');
-  assert.equal(alertAnswered(w, alert), false);
-  assert.equal(escortHome(w, e, null), true);
+  // The watch report does not offer « Rentrer au port » for it.
+  const decision = pendingDecisions(w).find((d) => d.kind === 'waiting' && d.unitId === 'eg1');
+  assert.equal(decision.noWay, true);
+  // What the line tells the player to do can be done, from the loch itself: four points down
+  // Loch Fyne and the Kilbrannan Sound, to the open water south of Arran.
+  const line = routeConvoy(w, e, [at(-5.315, 55.787), at(-5.399, 55.639), at(-5.399, 55.598), at(-5.301, 55.302)]);
+  assert.equal(line.ok, true, JSON.stringify(line));
+  assert.equal(alertAnswered(w, alert), false, 'on its way out, not yet on its way home');
+  assert.equal(secondsOnLand(w, e, 4 * H, () => e.state === 'waiting'), 0);
+  assert.equal(e.state, 'waiting', 'at the end of its line');
+  assert.equal(e.dry, false);
+  assert.equal(pendingDecisions(w).find((d) => d.kind === 'waiting' && d.unitId === 'eg1').noWay, undefined, 'an end of orders like any other');
+  assert.equal(escortHome(w, e, null), true, 'and from there it has a way');
   assert.equal(alertAnswered(w, alert), true);
   // With a way, the report is the old one.
   const k = makeKanalkampf();
@@ -235,27 +243,42 @@ test('a group that stops by itself for want of a way home: the journal says so',
   g.endurance = 6 * H;
   const lowWithWay = run(k, 700).find((x) => x.type === 'escortLowFuel');
   assert.equal(lowWithWay.noWay, false);
+  assert.equal(lowWithWay.member, false);
   assert.match(eventMessage(k, lowWithWay).text, /est à court de mazout et rentre\./);
-  // Out of fuel: the same, and the state of the sheet.
+  assert.equal(alertFor(k, { ...lowWithWay, live: true }, new Map()).variant, 'alone');
+  // An event of a game saved before (no `noWay`): the old line too.
+  assert.match(eventMessage(k, { type: 'escortLowFuel', escort: 'EG 9', escortId: 'eg1', t: 0 }).text, /est à court de mazout et rentre\./);
+});
+
+test('out of fuel with no way home: it stays where it is, and nothing tells the player to draw it a route', () => {
   const d = makeKanalkampf();
   const dry = groupAt(d, 'eg1', -5.4, 55.992);
-  Object.assign(dry, { endurance: 1, lowWarned: true });
+  dry.endurance = 6 * H;
+  const low = run(d, 700).find((x) => x.type === 'escortLowFuel');
+  const lowAlert = alertFor(d, { ...low, live: true }, new Map());
+  assert.equal(alertAnswered(d, lowAlert), false);
+  dry.endurance = 1;
   const out = run(d, 30).find((x) => x.type === 'escortDry');
   assert.ok(out, 'the report of a group out of fuel');
   assert.equal(out.noWay, true);
-  // (A group out of fuel cannot be drawn a route: the line does not tell the player to.)
+  // (A group out of fuel cannot be drawn a route: no line tells the player to.)
   const drySaid = eventMessage(d, out).text;
-  assert.match(drySaid, /n'a plus de mazout et pas de chemin de mer vers un port : il reste où il est\./);
-  assert.doesNotMatch(drySaid, /Tracez|rentre/);
-  assert.equal(routeConvoy(d, dry, [at(-5.4, 55.9)]).ok, false);
-  assert.equal(dry.state, 'waiting');
+  assert.equal(drySaid, "1er groupe d'escorte n'a plus de mazout et pas de chemin de mer vers un port : il reste où il est.");
+  assert.equal(routeConvoy(d, dry, [at(-5.315, 55.787)]).ok, false);
+  assert.equal(stoppedNoWay(dry), true);
   assert.equal(escortStateText(d, dry), 'À sec : arrêté, sans chemin de mer vers un port');
   const dryAlert = alertFor(d, { ...out, live: true }, new Map());
   assert.equal(dryAlert.variant, 'noWay');
   assert.doesNotMatch(t(`alerts.${dryAlert.type}.${dryAlert.variant}`, dryAlert.params), /Tracez|rentre/);
-  // Asked again (its leader goes in, its port is changed): it has nothing more to say.
+  assert.equal(alertAnswered(d, lowAlert), true, 'the low-fuel alert asked for a route: it gives way to this one');
+  assert.equal(alertAnswered(d, dryAlert), false);
+  // The order of the sheet (only the port can still be chosen): its message, and no line.
+  const app = { world: d, dirtyPanels: false };
+  orderEscortHome(app, dry, 'clyde');
+  assert.equal(app.sheetMessage.text, "Pas de chemin de mer d'ici vers un port : à sec, le groupe reste où il est.");
   assert.equal(sendEscortHome(d, dry), false);
-  assert.equal(run(d, 5).filter((x) => x.type === 'escortNoWay').length, 0);
+  assert.equal(run(d, 5).filter((x) => x.type === 'escortNoWay').length, 0, 'it has nothing more to say');
+  assert.equal(pendingDecisions(d).some((x) => x.unitId === 'eg1'), false, 'and no decision is asked for it at the relief');
   // With a way, a group out of fuel says where it goes, as before.
   const v = makeKanalkampf();
   const crawl = groupAt(v, 'eg1', -3.75, 53.6);
@@ -264,21 +287,104 @@ test('a group that stops by itself for want of a way home: the journal says so',
   assert.equal(crawlOut.noWay, false);
   assert.match(eventMessage(v, crawlOut).text, /n'a plus de mazout : il rentre à \S.* à \d+ nœuds au plus\./);
   assert.match(escortStateText(v, crawl), /^À sec : rentre au port à \d+ nœuds$/);
-  // Sent in with its leader, and no way: its own line.
-  const { w: s, lead, member } = supportGroup();
+  assert.equal(stoppedNoWay(crawl), false);
+});
+
+test('« Rentrer au port » with no way: the journal names the group that stops, a member of a support group too', () => {
+  // The order of the page goes to every group of the support group.
+  const { w, lead, member, f } = supportGroup();
   const [mx, my] = at(-5.4, 55.992);
   Object.assign(member, { x: mx, y: my, px: mx, py: my });
-  assert.equal(escortHome(s, lead, 'liverpool'), true);
-  const none = run(s, 60).filter((x) => x.type === 'escortNoWay');
+  const app = { world: w, dirtyPanels: false };
+  orderEscortHome(app, lead);
+  assert.equal(lead.destination, 'liverpool', 'the leader goes in');
+  assert.equal(stoppedNoWay(member), true);
+  assert.equal(app.sheetMessage.text, "EG 2 : pas de chemin de mer d'ici vers un port, arrêté. Retirez-le de la formation, puis tracez-lui une route à la main.");
+  const none = run(w, 60).filter((x) => x.type === 'escortNoWay');
   assert.equal(none.length, 1, 'said once');
   assert.equal(none[0].escortId, member.id);
-  assert.match(eventMessage(s, none[0]).text, /n'a pas de chemin de mer vers un port : il s'arrête\. Tracez-lui une route à la main\./);
-  assert.equal(run(s, 600).filter((x) => x.type === 'escortNoWay').length, 0, 'and not again at every look');
-  // An order of the player: the sheet says it, the journal does not.
+  assert.equal(none[0].member, true);
+  // (A line drawn from a member goes to its leader: it is taken out of the formation first.)
+  assert.equal(eventMessage(w, none[0]).text, "Le 2e groupe d'escorte n'a pas de chemin de mer vers un port : il s'arrête. Retirez-le de sa formation, puis tracez-lui une route à la main.");
+  assert.equal(run(w, 600).filter((x) => x.type === 'escortNoWay').length, 0, 'and not again at every look');
+  // What the line says can be done: out of the formation, its route holds.
+  removeMember(w, f, member.id);
+  assert.equal(routeConvoy(w, member, [at(-5.315, 55.787), at(-5.399, 55.639)]).ok, true);
+  const after = run(w, 120);
+  assert.equal(member.state, 'atSea');
+  assert.ok(member.route.length > 0, 'still on its line');
+  assert.equal(after.filter((x) => x.type === 'escortNoWay').length, 0);
+  // The leader sent in by another way (its own order, a line into a port): the member follows, and says so itself.
+  const b = supportGroup();
+  Object.assign(b.member, { x: mx, y: my, px: mx, py: my });
+  assert.equal(escortHome(b.w, b.lead, 'liverpool'), true);
+  const followed = run(b.w, 60).filter((x) => x.type === 'escortNoWay');
+  assert.equal(followed.length, 1);
+  assert.equal(followed[0].member, true);
+  assert.equal(run(b.w, 600).filter((x) => x.type === 'escortNoWay').length, 0);
+  // A member short of fuel there: the same advice.
+  const c = supportGroup();
+  Object.assign(c.member, { x: mx, y: my, px: mx, py: my, endurance: 6 * H });
+  const lowMember = run(c.w, 700).find((x) => x.type === 'escortLowFuel' && x.escortId === c.member.id);
+  assert.equal(lowMember.noWay, true);
+  assert.equal(lowMember.member, true);
+  assert.match(eventMessage(c.w, lowMember).text, /il s'arrête\. Retirez-le de sa formation, puis tracez-lui une route à la main\.$/);
+  const memberAlert = alertFor(c.w, { ...lowMember, live: true }, new Map());
+  assert.equal(memberAlert.variant, 'noWayMember');
+  assert.match(t(`alerts.${memberAlert.type}.${memberAlert.variant}`, memberAlert.params), /Retirez-le de sa formation/);
+  // A group on its own, told to go in: the sheet and the journal.
   const o = makeKanalkampf();
   const told = groupAt(o, 'eg1', -5.4, 55.992);
-  assert.equal(escortHome(o, told, 'clyde'), false);
-  assert.equal(run(o, 5).filter((x) => x.type === 'escortNoWay').length, 0);
+  const appO = { world: o, dirtyPanels: false };
+  orderEscortHome(appO, told, 'clyde');
+  assert.equal(appO.sheetMessage.text, "Pas de chemin de mer d'ici vers un port : le groupe s'arrête. Tracez-lui une route à la main.");
+  const lone = run(o, 5).filter((x) => x.type === 'escortNoWay');
+  assert.equal(lone.length, 1);
+  assert.equal(lone[0].member, false);
+  assert.equal(eventMessage(o, lone[0]).text, "Le 1er groupe d'escorte n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main.");
+});
+
+test('« Rentrer au port » by radio, with no way: the journal gives the reason at the relief', () => {
+  // The inner Moray Firth: no way on the chart, and outside the waters followed live. Before
+  // 2.12.5 the group dropped its line and stopped, and the report only said the order failed.
+  const w = makeKanalkampf();
+  const e = groupAt(w, 'eg1', -4.2, 57.5);
+  Object.assign(e, { endurance: 300 * 86400, orderedKn: 1 }); // slow: still on its line at the relief
+  assert.equal(routeConvoy(w, e, [at(-4.14, 57.56)]).ok, true);
+  assert.equal(sendOrder(w, e, 'home', null).via, 'radio');
+  const before = run(w, 2 * H - 1);
+  assert.equal(before.filter((x) => x.type === 'escortNoWay' || x.type === 'orderFailed').length, 0);
+  assert.equal(e.state, 'atSea');
+  const atRelief = run(w, 2);
+  assert.equal(atRelief.filter((x) => x.type === 'orderFailed').length, 1);
+  const why = atRelief.filter((x) => x.type === 'escortNoWay');
+  assert.equal(why.length, 1);
+  assert.match(eventMessage(w, why[0]).text, /n'a pas de chemin de mer vers un port : il s'arrête\. Tracez-lui une route à la main\./);
+  assert.equal(stoppedNoWay(e), true);
+  assert.equal(watchFamily('escortNoWay'), 'escort', 'the watch report keeps the line');
+});
+
+test('a member kept from its leader by a land says once that the coast stopped it', () => {
+  // (Older than 2.12.5.) Set going again by its leader at every look, and stopped again at the
+  // same coast, it said so several times a minute: thousands of lines in the journal.
+  const { w, lead, member } = supportGroup();
+  const [mx, my] = at(-5.0, 55.4); // the Firth of Clyde: Galloway lies between it and the leader
+  Object.assign(member, { x: mx, y: my, px: mx, py: my });
+  assert.equal(routeConvoy(w, lead, [at(-4.6, 53.9), at(-5.4, 54.2)]).ok, true);
+  const stops = run(w, 4 * H).filter((x) => x.type === 'convoyStopped' && x.convoyId === member.id);
+  assert.equal(stops.length, 1, `${stops.length} lines`);
+  assert.equal(w.terrain.isLand(member.x, member.y), false);
+  // A group on its own, stopped twice at the same place by two orders of the player, says it twice.
+  const k = makeKanalkampf();
+  const g = groupAt(k, 'eg1', -5.0, 55.4);
+  const toCoast = bearing(g.x, g.y, ...at(-4.88, 55.22));
+  let n = 0;
+  for (let i = 0; i < 2; i++) {
+    assert.equal(addLeg(k, g, { heading: toCoast }).ok, true);
+    n += run(k, 3 * H).filter((x) => x.type === 'convoyStopped' && x.convoyId === g.id).length;
+    assert.equal(g.state, 'waiting');
+  }
+  assert.equal(n, 2);
 });
 
 test('the sheet: « Rentrer au port » for a support group, with no port named', () => {

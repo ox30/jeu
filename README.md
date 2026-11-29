@@ -20,16 +20,18 @@ qu'il y a des navires (décision du 20 novembre 2026) ont leur journal dans
 
 ## Nouveautés de la 2.12.5 : un groupe arrêté faute de chemin le dit
 
-La réponse de Florian du 29 novembre 2026. Cette version touche la simulation, pour une
-ligne de journal.
+La réponse de Florian du 29 novembre 2026. Cette version touche la simulation, pour des
+lignes de journal : aucun navire ne bouge autrement qu'à la 2.12.4.
 
-- **Un groupe qui s'arrête tout seul faute de chemin de mer vers un port a sa ligne au
-  journal** : « Le EG 2 n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui
-  une route à la main. » C'est le cas d'un groupe envoyé au port avec son chef, après une
-  chasse, ou au bout d'un tracé qui finit par « Entrer au port ».
+- **Un groupe qui s'arrête faute de chemin de mer vers un port a sa ligne au journal** :
+  « Le 2e groupe d'escorte n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui
+  une route à la main. » C'est le cas après « Rentrer au port », en direct ou par radio,
+  avec le chef de son groupe de soutien, après une chasse, au bout d'un tracé qui finit par
+  « Entrer au port », ou quand son convoi n'est plus en mer.
+- **Un groupe d'une formation** ne reçoit pas de tracé à lui : la ligne dit « Retirez-le de
+  sa formation, puis tracez-lui une route à la main ».
 - **À court de mazout, sans chemin** : le rapport ne dit plus « et rentre ». Il dit que le
-  groupe s'arrête et qu'il faut lui tracer une route à la main, dans le journal comme
-  dans le bandeau.
+  groupe s'arrête et ce qu'il faut faire, dans le journal comme dans le bandeau.
 - **Le bandeau « Escorte à court » reste affiché** tant que le groupe n'est pas en route
   vers un port : avant, le jeu le croyait déjà reparti.
 - **À sec, sans chemin** : le rapport ne dit plus « il rentre à … », avec un nom de port
@@ -37,8 +39,13 @@ ligne de journal.
   vers un port ». Un groupe à sec ne peut pas recevoir de tracé (règle d'avant) : il est
   bloqué pour de bon. C'est une question posée à Florian, pas un changement de cette
   version.
-- Un ordre « Rentrer au port » donné par le joueur n'ajoute pas de ligne : la fiche le
-  dit déjà.
+- **Le rapport de quart** ne propose plus « Rentrer au port » pour un groupe arrêté faute
+  de chemin : il dit « est arrêté, sans chemin de mer vers un port ».
+- **L'aide**, page « Autonomie », dit quoi faire au fond d'un bras de mer.
+- **Un défaut plus ancien, corrigé** : un groupe d'une formation, séparé de son chef par
+  une terre, écrivait « la côte est droit devant » plusieurs fois par minute, des milliers
+  de lignes. Il le dit une fois. Il ne contourne toujours pas la terre : question posée à
+  Florian.
 - La langue de terre de 5 km près d'un port reste comme à la 2.12.4 : Florian, « cela ne
   se verra pas ».
 
@@ -1016,7 +1023,7 @@ facilite les tests et l'équilibrage.
 ## Tests
 
 ```
-npm test          # les 549 tests, environ quatre minutes
+npm test          # les 553 tests, environ quatre minutes
 npm run lint      # ESLint (outils de développement : npm ci --prefix tools)
 npm run fuzz      # 10 000 ordres au hasard par scénario, environ quatre minutes
 npm run smoke     # le jeu dans Chrome sans écran : leçons, pages, fiches, corrections, quarts, menu, interface
@@ -1052,10 +1059,11 @@ Le filet du M2.7 :
   chaque page et chaque sorte de fiche s'ouvre dans chaque scénario, et les corrections du
   M2.7 sont rejouées (plaques empilées, touches d'un clavier AZERTY, bilan de fin, briefing
   de campagne, garde-fou sur une erreur provoquée).
-- Le test de la 2.12.5 (`tests/ashore.test.js`) : un groupe à court de mazout, puis à sec,
-  dans un loch sans issue, au journal, dans le bandeau et dans la fiche ; un groupe envoyé
-  au port avec son chef, sans chemin ; la ligne dite une fois, et pas du tout pour un ordre
-  du joueur ; avec un chemin, les rapports d'avant.
+- Les tests de la 2.12.5 (`tests/ashore.test.js`, cinq tests) : un groupe à court de mazout
+  dans un loch sans issue, au journal, dans le bandeau et au rapport de quart, puis le
+  tracé à la main qui l'en sort ; un groupe à sec au même endroit ; « Rentrer au port »
+  pour un groupe de soutien, pour un groupe seul et par radio ; la côte dite une fois par
+  un groupe séparé de son chef.
 - Les tests de la 2.12.4 (`tests/ashore.test.js`) : des caps sans fin tout autour de
   Liverpool et de la Clyde, dont aucun ne finit à terre ; pas de chemin pour rentrer, en
   mer et à terre ; un groupe qui ne peut pas rejoindre son convoi ; un tracé qui

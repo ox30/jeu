@@ -289,7 +289,8 @@ export function pendingDecisions(world) {
   for (const e of world.escorts) {
     const atSea = e.state === 'atSea' || e.state === 'escorting' || e.state === 'hunting' || e.state === 'waiting';
     if (!atSea || e.dry) continue;
-    if (e.state === 'waiting') out.push({ kind: 'waiting', key: `waiting:${e.id}`, unitKind: 'escort', unitId: e.id });
+    // (2.12.5: `noWay` for a group stopped for want of a way by sea into a port.)
+    if (e.state === 'waiting') out.push({ kind: 'waiting', key: `waiting:${e.id}`, unitKind: 'escort', unitId: e.id, ...(e.homeward && !e.destination ? { noWay: true } : {}) });
     if (e.charges <= 0 && !e.homeward) out.push({ kind: 'charges', key: `charges:${e.id}`, unitKind: 'escort', unitId: e.id, convoyId: e.escorting || e.huntFor || e.joinTarget || null });
   }
   return out;

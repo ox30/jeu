@@ -5,6 +5,7 @@ import { formatShortDate, formatTime } from '../core/time.js';
 import { FOOT_M } from '../sim/geo.js';
 import { siteRules, siteStatus } from '../sim/sites.js';
 import { cargoShare } from '../sim/convoy.js';
+import { stoppedNoWay } from '../sim/naval.js';
 import { basesInService, enemyDown, fighterShare, outOfServiceHours, radarsInService, shipLosses, tonnesDelivered } from '../sim/objectives.js';
 
 /** "30+" for an estimated count (rounded down to 5), the exact number otherwise. */
@@ -42,7 +43,7 @@ export function escortStateText(w, e) {
     return t('states.escort.castingOff', { time: gameTimeText(w, e.underwayAt) });
   }
   // (2.12.5: stopped with no way home by sea, it does not say it goes into port.)
-  if (e.dry && e.state === 'waiting' && !e.destination) return t('states.escort.dryStopped');
+  if (e.dry && stoppedNoWay(e)) return t('states.escort.dryStopped');
   if (e.dry && e.state !== 'inPort' && e.state !== 'refit') return t('states.escort.dry', { kn: e.dryKn });
   return t(`states.escort.${e.state}`);
 }

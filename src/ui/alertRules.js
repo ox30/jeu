@@ -6,6 +6,7 @@
 import { distance, unproject } from '../sim/geo.js';
 import { t } from '../core/i18n.js';
 import { countText, ftText, placeText, positionText } from './format.js';
+import { stoppedNoWay } from '../sim/naval.js';
 
 /** Highest speed left after an alert of each level ("slow down on alert" setting). */
 export const ALERT_SPEED = { raid: 10, danger: 60, warning: 600 };
@@ -157,7 +158,7 @@ const RULES = {
     level: 'warning',
     key: `escortFuel:${e.escortId}:${Math.floor(w.t / (12 * H))}`,
     params: { escort: e.escort, convoy: e.convoy },
-    variant: e.noWay ? 'noWay' : e.convoy ? 'text' : 'alone',
+    variant: e.noWay ? (e.member ? 'noWayMember' : 'noWay') : e.convoy ? 'text' : 'alone',
     focus: e.convoyId ? convoyAt(w, e.convoyId, e.x, e.y) : convoyAt(w, e.escortId, e.x, e.y),
   }),
   // Racks empty: the group can only keep a U-boat down. It stays with its convoy unless told to go.
@@ -255,7 +256,7 @@ export const DECISION_ALERTS = new Set([
 
 // (2.12.5: not a group stopped with no way home by sea: it is marked homeward so as not to be
 // asked again by the game, but it goes nowhere, and the player still has to draw it a route.)
-const inPortOrHomeward = (e) => !e || (e.homeward && !(e.state === 'waiting' && !e.destination)) || e.state === 'inPort' || e.state === 'refit';
+const inPortOrHomeward = (e) => !e || (e.homeward && !stoppedNoWay(e)) || e.state === 'inPort' || e.state === 'refit';
 const fieldOf = (w, a) => (a.focus && a.focus.kind === 'site' ? w.sites.get(a.focus.id) : null);
 
 const UP = new Set(['scrambling', 'airborne', 'combat']);
@@ -274,7 +275,11 @@ const ANSWERED = {
     const c = w.convoys.find((x) => x.id === a.focus.id);
     return !c || c.state !== 'atSea' || w.escorts.some((e) => e.joinTarget === c.id || e.escorting === c.id);
   },
-  escortLowFuel: (w, a) => inPortOrHomeward(w.escorts.find((e) => e.id === a.unitId)),
+  // (Out of fuel since: the alert of a group out of fuel takes over; this one asks for a route it can no longer be drawn.)
+  escortLowFuel: (w, a) => {
+    const e = w.escorts.find((x) => x.id === a.unitId);
+    return inPortOrHomeward(e) || Boolean(e.dry);
+  },
   escortDry: (w, a) => {
     const e = w.escorts.find((x) => x.id === a.unitId);
     return !e || e.state === 'inPort' || e.state === 'refit';

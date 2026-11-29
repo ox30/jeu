@@ -24,6 +24,7 @@ declareFields('squadron', (s) => {
 declareFields('escort', (e) => {
   e.formation = null; // id of the support group (formation) it belongs to
   e.followEscort = null; // a support group's member: the leader it sails with
+  e.coastSaid = null; // where it last said the coast stopped it on its way to that leader (convoy.js, checkCoast)
   e.followSlot = 0;
   e.waitForGroup = false; // a support group's leader slows down until its groups close up
 });

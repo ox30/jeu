@@ -10,7 +10,7 @@ import { gridRef } from '../sim/grid.js';
 import { convoyRemainingKm, currentSpeed, fullKnots, shipThrottle } from '../sim/convoy.js';
 import { shownPosition } from '../sim/comms.js';
 import { isSubmerged, reachKm } from '../sim/asw.js';
-import { shipEndChoices, shipEndNow, shipEndOpen } from '../sim/naval.js';
+import { shipEndChoices, shipEndNow, shipEndOpen, stoppedNoWay } from '../sim/naval.js';
 import { legTarget } from '../sim/navigation.js';
 import { endChoices, planTrack } from '../sim/orders.js';
 import { awaited, awaitedLand, workingRoute } from './awaited.js';
@@ -1111,7 +1111,7 @@ function escortPanel(app, e) {
     // Out of fuel: into port at a crawl; only the port can still be chosen.
     cmd = [
       // (2.12.5: stopped with no way home by sea, the line does not say it goes into port.)
-      `<p class="warn-line">${escapeHtml(e.state === 'waiting' && !e.destination ? t('orders.dryStopped') : t('orders.dry', { kn: e.dryKn }))}</p>`,
+      `<p class="warn-line">${escapeHtml(stoppedNoWay(e) ? t('orders.dryStopped') : t('orders.dry', { kn: e.dryKn }))}</p>`,
       section(app, 'home', t('sec.home'), ordersBox(homePortLine(app, e))),
     ].join('');
   } else {
