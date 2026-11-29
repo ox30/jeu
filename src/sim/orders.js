@@ -642,6 +642,7 @@ export function leavePort(world, e, x, y) {
   e.route = channelOut(world, port, x, y);
   e.routeHead = e.route.length;
   e.routeLocked = 0;
+  e.lineIntoPort = false; // (2.12.3) a line prepared in port, into the circle of another: gone with the rest
 }
 
 /** The group sails (or turns) to meet a convoy and take station with it. */
@@ -717,8 +718,9 @@ export function huntPlot(world, e, plotId) {
 export function escortHome(world, e, portId = null) {
   if (!['atSea', 'escorting', 'waiting', 'hunting'].includes(e.state)) return false;
   if (e.state === 'hunting') endHunt(world, e, false, 'order');
-  sendEscortHome(world, e, portId);
-  return true;
+  // (2.12.5: with no way by sea, the journal names the group that stops: for a support group
+  // sent in, the sheet names none; by radio, the report of an order not carried out gives no reason.)
+  return sendEscortHome(world, e, portId);
 }
 
 // ---- training -------------------------------------------------------------------------

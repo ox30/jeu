@@ -24,6 +24,7 @@ declareFields('squadron', (s) => {
 declareFields('escort', (e) => {
   e.formation = null; // id of the support group (formation) it belongs to
   e.followEscort = null; // a support group's member: the leader it sails with
+  e.coastSaid = null; // where it last said the coast stopped it on its way to that leader (convoy.js, checkCoast)
   e.followSlot = 0;
   e.waitForGroup = false; // a support group's leader slows down until its groups close up
 });
@@ -218,6 +219,7 @@ export function removeMember(world, f, unitId, silent = false) {
       u.wingSlowest = null;
     } else {
       u.followEscort = null;
+      u.coastSaid = null;
       u.waitForGroup = false;
     }
   }
@@ -321,6 +323,7 @@ export function dissolveFormation(world, f) {
       u.wingSlowest = null;
     } else {
       u.followEscort = null;
+      u.coastSaid = null;
       u.waitForGroup = false;
     }
   }
@@ -487,13 +490,35 @@ function updateNaval(world, f) {
     e.followSlot = i + 1;
     e.followEscort = null;
     // Busy on its own: a hunt goes on, a refit ends, a group already going home goes on.
-    if (e.state === 'hunting' || e.state === 'refit' || e.state === 'lost' || e.homeward) return;
+    if (e.state === 'hunting' || e.state === 'refit' || e.state === 'lost') return;
+    // (2.12.3.) Unless it was going in with its leader, and the leader, still at sea, no
+    // longer goes in (its line into port told to end otherwise, or drawn again at sea): it
+    // takes station with the leader again. Before, the group split there.
+    const recalled = e.homeward && e.homeWith === leader.id && !leader.homeward && (e.state === 'atSea' || e.state === 'waiting')
+      && ['atSea', 'waiting', 'escorting', 'hunting'].includes(leader.state);
+    if (e.homeward && !recalled) {
+      // (2.12.4.) Going in with its leader, which now makes for another port: so does it.
+      const sailing = e.state === 'atSea' || e.state === 'waiting';
+      if (sailing && e.homeWith === leader.id && leader.homeward && leader.destination && e.homeAsked !== leader.destination && hearsLeader(world, e, leader)) homeWithLeader(world, e, leader);
+      return;
+    }
     // Out of touch under radio silence: it goes on as it was until the next relief.
     if (!hearsLeader(world, e, leader)) return;
+    if (recalled) {
+      e.homeward = false;
+      e.homeWith = null;
+      e.homeAsked = null;
+      e.destination = null;
+      e.route = [];
+      e.routeHead = 0;
+      e.routeLocked = 0;
+      e.state = 'atSea';
+    }
     const atSea = e.state === 'atSea' || e.state === 'escorting' || e.state === 'waiting';
     if (leader.homeward) {
-      // The leader is going into port: the whole group goes in.
-      if (atSea) sendEscortHome(world, e);
+      // The leader is going into port: the whole group goes in, into the same port (2.12.4;
+      // before, each into the port nearest to it).
+      if (atSea) homeWithLeader(world, e, leader);
       return;
     }
     if (convoyId && leader.state !== 'inPort' && leader.state !== 'refit') {
@@ -529,6 +554,10 @@ function updateNaval(world, f) {
       e.plan = [];
       e.legState = null;
       e.followEscort = e.state === 'atSea' ? leader.id : null;
+    } else if (leader.state === 'waiting' && e.state === 'atSea' && !e.route.length && !e.plan.length && !e.joinTarget) {
+      // (2.12.3.) The leader has stopped at the end of its route: a group that sailed in
+      // station with it stops too. Before, it sailed on along its course, alone.
+      e.state = 'waiting';
     }
   });
   leader.followEscort = null;
@@ -537,16 +566,27 @@ function updateNaval(world, f) {
     if (e.followEscort !== leader.id || e.route.length) return false;
     return Math.hypot(e.x - leader.x, e.y - leader.y) > 2 * e.followSlot + 3;
   });
-  // The shortest of them runs low: they all go home together.
-  const low = list.some((e) => e.homeward && e.lowWarned);
-  if (low && !f.homeward) {
+  // The shortest of them runs low: they all go home together, into the port it makes for
+  // (2.12.4; before, each into the port nearest to it).
+  const short = list.find((e) => e.homeward && e.lowWarned);
+  if (short && !f.homeward) {
     f.homeward = true;
     for (const e of list) {
-      if (!e.homeward && (e.state === 'atSea' || e.state === 'escorting' || e.state === 'hunting' || e.state === 'waiting')) sendEscortHome(world, e);
+      if (!e.homeward && (e.state === 'atSea' || e.state === 'escorting' || e.state === 'hunting' || e.state === 'waiting')) sendEscortHome(world, e, short.destination || null);
     }
     emit(world, 'formationHomeward', { formation: f.name, formationId: f.id });
   }
   if (f.homeward && list.every((e) => e.state === 'inPort' || e.state === 'refit')) f.homeward = false;
+}
+
+/**
+ * Sends a group of a support group into the port its leader goes into (the nearest by sea
+ * if the leader has none yet, or if there is no way to that one), and notes with whom.
+ */
+function homeWithLeader(world, e, leader) {
+  sendEscortHome(world, e, leader.destination || null);
+  e.homeWith = leader.id;
+  e.homeAsked = leader.destination || null;
 }
 
 /** Every few seconds: members dropping out, gathering, speed of the slowest, going home. */

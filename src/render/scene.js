@@ -11,7 +11,7 @@ import { feetOf, isFlying, squadronSpeed } from '../sim/squadron.js';
 import { currentSpeed } from '../sim/convoy.js';
 import { radarRangeFactor, siteStatus } from '../sim/sites.js';
 import { countText, dateTimeText, durationText, ftText, relFtText } from '../ui/format.js';
-import { toScreen } from './camera.js';
+import { toScreen, zoneRadii } from './camera.js';
 import { drawEffects, drawMelee, stalkPx } from './fx.js';
 import { FONTS, PALETTE, drawMap, labelVisible } from './map.js';
 import {
@@ -2075,9 +2075,13 @@ function drawAirfieldBubbles(ctx, cam, app) {
   ctx.strokeStyle = 'rgba(44, 74, 124, 0.35)';
   for (const f of world.airfields) {
     const [sx, sy] = toScreen(cam, f.x, f.y);
-    if (!onScreen(cam, sx, sy, r)) continue;
+    // (2.12.3.) An ellipse, like the circle of a port: the zone is measured in real distance
+    // (squadron.js, airfieldsAround), and a kilometre of the map is shorter east-west the
+    // farther north the aerodrome is. A round circle left out up to a sixth of the zone.
+    const { rx, ry } = zoneRadii(cam, world.rules.squadron.landBubbleKm, f.y);
+    if (!onScreen(cam, sx, sy, rx)) continue;
     ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, Math.PI * 2);
+    ctx.ellipse(sx, sy, rx, ry, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();

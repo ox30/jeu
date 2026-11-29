@@ -16,6 +16,7 @@ import { buyOffer } from '../sim/shipping.js';
 import { feetOf, squadronSpeed } from '../sim/squadron.js';
 import { admiraltyAhead, currentSpeed, legSpeed, planExit, shipThrottle } from '../sim/convoy.js';
 import { parseLegEnd } from '../sim/navigation.js';
+import { ownLineIntoPort, portChoices, shipEndChoices } from '../sim/naval.js';
 import { deployMru } from '../sim/mru.js';
 import { animateTo, toScreen, toWorld, viewFrame } from '../render/camera.js';
 import {
@@ -417,7 +418,8 @@ export function shipOrder(app, u, name, ...args) {
     // Carried out at once (tracked waters, the lamp of an aircraft): the same order still
     // waiting for the relief would undo it there, and what it overwrites has no object left.
     if (app.world.signals && app.world.signals.length) {
-      for (const s of pendingOrders(app.world, u)) if (s.name === name && s.via === 'radio') cancelOrder(app.world, s.id);
+      // (2.12.3: but not the end order the game itself put after a line still waiting.)
+      for (const s of pendingOrders(app.world, u)) if (s.name === name && s.via === 'radio' && s.id !== sent.signalId) cancelOrder(app.world, s.id);
       supersede(app.world, u, name, null);
     }
     if (sent.via === 'lamp') sheetMessage(app, t('comms.sentByLamp', { unit: u.short || u.name }));
@@ -503,7 +505,25 @@ export function orderLeave(app, escort) {
 
 /** Back to the port chosen (or the nearest by sea), a hunt ended on the way. */
 export function orderEscortHome(app, escort, portId = null) {
-  for (const e of groupsOf(app, escort)) shipOrder(app, e, 'home', portId || null);
+  const groups = groupsOf(app, escort);
+  // (2.12.4.) No port named for a support group (the buttons of a watch report): the port
+  // nearest to its leader, for all. They go into the same port.
+  const nearest = !portId && groups.length > 1 ? portChoices(app.world, groups[0])[0] : null;
+  const port = portId || (nearest ? nearest.port.id : null);
+  const stopped = [];
+  for (const e of groups) {
+    // (A group in port or refitting is not sent: no order, and no word of a way.)
+    const asked = ['atSea', 'escorting', 'waiting', 'hunting'].includes(e.state);
+    const sent = shipOrder(app, e, 'home', port);
+    if (asked && sent.via !== 'radio' && !sent.ok) stopped.push(e);
+  }
+  // (2.12.4.) No way by sea from where it is: it has stopped, and the sheet says what to do.
+  // (2.12.5.) What it can do: a member of a support group is first taken out of it (a line
+  // drawn from it goes to its leader); a group out of fuel cannot be drawn a route at all.
+  const members = stopped.filter((e) => !e.dry && e !== groups[0]);
+  if (members.length) sheetMessage(app, t('orders.errors.shipHomeNoWayMember', { names: members.map((e) => e.short || e.name).join(', ') }));
+  else if (stopped.some((e) => !e.dry)) sheetMessage(app, t('orders.errors.shipHomeNoWay'));
+  else if (stopped.length) sheetMessage(app, t('orders.errors.shipHomeNoWayDry'));
   app.dirtyPanels = true;
 }
 
@@ -531,7 +551,19 @@ export function orderEscortPattern(app, escort, pattern) {
 /** What a group does at the end of its route ("escort:hx55", "port:clyde", "hunt"...). */
 export function orderShipEnd(app, escort, value) {
   const [kind, id] = String(value).split(':');
-  for (const e of groupsOf(app, escort)) shipOrder(app, e, 'endAction', { kind, id: id || null });
+  let refused = null;
+  for (const e of groupsOf(app, escort)) {
+    const open = shipEndChoices(app.world, e).some((c) => c.kind === kind && (c.id || null) === (id || null));
+    const sent = shipOrder(app, e, 'endAction', { kind, id: id || null });
+    // (2.12.3.) One of its choices, refused: it goes into port by its line, and is in the
+    // waters of the harbour already (too late); or, rarely, the chart has no way from its
+    // line to what is asked.
+    if (sent.via !== 'radio' && !sent.ok && open && ownLineIntoPort(e)) {
+      const port = app.world.byId.port.get(e.destination);
+      refused = port && distance(e.x, e.y, port.x, port.y) < app.world.rules.navigation.harbourKm ? 'shipEnd' : 'shipEndNoWay';
+    }
+  }
+  if (refused) sheetMessage(app, t(`orders.errors.${refused}`));
   app.dirtyPanels = true;
 }
 
@@ -785,7 +817,8 @@ function applyRouteEdit(app, u, points) {
   let ok;
   if (u.kind === 'squadron') ok = setRoute(app.world, u, points);
   else {
-    const sent = shipOrder(app, u, workingRoute(app.world, u).pending || 'editRoute', points);
+    // (2.12.3: said to be an edit, so that by radio the line keeps the age of the one it replaces.)
+    const sent = shipOrder(app, u, workingRoute(app.world, u).pending || 'editRoute', points, { edit: true });
     const result = sent.result || { ok: sent.ok };
     if (!result.ok && result.at) app.flash = { x: result.at[0], y: result.at[1], until: performance.now() + 2500 };
     ok = result.ok;
@@ -1198,7 +1231,8 @@ export function placeRallyPoint(app, x, y) {
   const f = formationById(app.world, app.rallyFor);
   if (f) {
     if (!f.rally) newRally(app.world, f);
-    setRallyPoint(app.world, f, x, y);
+    // (2.12.4.) A support group meets at sea.
+    if (!setRallyPoint(app.world, f, x, y) && f.kind === 'naval' && app.world.terrain.isLand(x, y)) sheetMessage(app, t('orders.errors.rallyOnLand'));
   }
   app.setTool(null);
   app.dirtyPanels = true;

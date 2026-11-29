@@ -25,7 +25,7 @@ import { declareFields } from './entities.js';
 import { inClosedWaters } from './uboatnav.js';
 import { isDaylight } from './daylight.js';
 import { callBoats, noteConvoy } from './bdu.js';
-import { currentSpeed, setConvoyEndAction } from './convoy.js';
+import { currentSpeed, endsInPort, setConvoyEndAction } from './convoy.js';
 import {
   addLeg, clearPlan, editShipRoute, escortHome, huntPlot, joinConvoy, leaveConvoy, removeLeg, routeConvoy, setConvoySpeed, setEscortBehaviour,
   setEscortPattern, setShipBoost, setShipSpeedPct, setZigzag, updateLeg,
@@ -231,6 +231,7 @@ function noteEnds(world, list) {
 export function sendOrder(world, u, name, ...args) {
   if (!ORDERS[name]) return { ok: false, via: null, reason: 'unknown' };
   const via = orderChannel(world, u);
+  const mine = (s) => s.unitId === u.id && s.unitKind === u.kind && s.via === 'radio';
   if (via !== 'radio') {
     const result = carryOut(world, u, name, args, via);
     if (via === 'lamp') {
@@ -240,20 +241,61 @@ export function sendOrder(world, u, name, ...args) {
       emit(world, 'orderByLamp', { unit: u.name, unitId: u.id, unitKind: u.kind, by: s ? s.name : '', order: name });
     }
     const ok = result === true || Boolean(result && result.ok);
-    return { ok, via, result };
+    // (2.12.3.) The last one given counts, with an order still waiting for the relief too.
+    let signalId = null;
+    if (ok && world.signals && world.signals.some(mine)) {
+      if (isLine(name) && endsInPort(world, u, args[0])) {
+        // A line carried out now, that ends in the circle of a port: an end order waiting was
+        // given before it, and is given up. (Not a line that ends at sea: the order waiting
+        // is its end, and the convoy is not taken into port by the game, as since 2.10.5.)
+        world.signals = world.signals.filter((s) => !(mine(s) && s.name === 'endAction'));
+      } else if (name === 'endAction' && world.signals.some((s) => mine(s) && isLine(s.name))) {
+        // An end order carried out now, with a line still waiting: it is the end of that line
+        // too, and waits after it (in place of an older one).
+        world.signals = world.signals.filter((s) => !(mine(s) && s.name === 'endAction'));
+        signalId = queue(world, u, name, args).id;
+      }
+    }
+    return { ok, via, result, ...(signalId ? { signalId } : {}) };
   }
+  // (2.12.3.) A waiting line sent again with a point moved, added or removed (the sheet says
+  // so: `{ edit: true }` after the points) takes the place of the one waiting, and its age:
+  // an end order sent after the first of them was sent after this line. A line drawn anew
+  // is a new one, and the last given.
+  let since = null;
+  if (isLine(name) && args[1] && args[1].edit) for (const s of world.signals) if (mine(s) && isLine(s.name)) since = Math.min(since ?? Infinity, s.since ?? seqOf(s));
   // The same kind of order sent again replaces the one still waiting.
   const replace = ['route', 'editRoute', 'speedPct', 'boost', 'convoySpeed', 'zigzag', 'behaviour', 'pattern', 'endAction', 'position', 'home', 'join'];
   if (replace.includes(name)) world.signals = world.signals.filter((s) => !(s.unitId === u.id && s.name === name));
-  const signal = { id: `S${world.nextSignalId++}`, unitKind: u.kind, unitId: u.id, name, args, via: 'radio', carrier: null, sentT: world.t };
-  world.signals.push(signal);
+  const signal = queue(world, u, name, args);
+  if (since !== null) signal.since = since;
   // What a ship is to do at the end of its route is read after its routes, whenever it was
   // sent: at the end of the route it is given now, not at once where it is.
   if (name !== 'endAction') {
-    const i = world.signals.findIndex((s) => s.unitId === u.id && s.unitKind === u.kind && s.name === 'endAction' && s.via === 'radio');
-    if (i >= 0) world.signals.push(...world.signals.splice(i, 1));
+    const i = world.signals.findIndex((s) => mine(s) && s.name === 'endAction');
+    if (i >= 0) {
+      const [end] = world.signals.splice(i, 1);
+      // (2.12.3.) Unless the line sent now ends in the circle of a port, and the end order
+      // was sent before that line (before the first one, for a line sent again): the line
+      // has its own end, into that port, and the order is given up, as it is when the two
+      // are carried out at once. The list of orders on their way no longer shows it. An end
+      // order sent after the line still stands.
+      const before = seqOf(end) < (signal.since ?? seqOf(signal));
+      const own = isLine(name) && before && endsInPort(world, u, args[0]);
+      if (!own) world.signals.push(end);
+    }
   }
   return { ok: true, via: 'radio', signalId: signal.id };
+}
+
+const isLine = (name) => name === 'route' || name === 'editRoute';
+/** The rank of a signal among those sent (its id is « S » and that number). */
+const seqOf = (s) => Number(String(s.id).slice(1));
+
+function queue(world, u, name, args) {
+  const signal = { id: `S${world.nextSignalId++}`, unitKind: u.kind, unitId: u.id, name, args, via: 'radio', carrier: null, sentT: world.t };
+  world.signals.push(signal);
+  return signal;
 }
 
 /** The orders waiting for a ship: [{ id, name, args, via, carrier, sentT }]. */

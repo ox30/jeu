@@ -94,7 +94,7 @@ function convoyLine(w, c) {
 function escortOrderText(w, e) {
   const convoy = e.convoy ? convoyName(w, e.convoy) : '';
   const port = e.port ? (w.byId.port.get(e.port) || { name: e.port }).name : '';
-  if (e.dry) return t('watch.order.dry', { port });
+  if (e.dry) return port ? t('watch.order.dry', { port }) : t('watch.order.dryStopped'); // (2.12.5: with no way home, no port)
   if (e.state === 'inPort') return t('watch.order.inPort', { port });
   if (e.state === 'refit') return t('watch.order.refit', { port });
   if (e.state === 'escorting') return t('watch.order.escorting', { convoy });
@@ -139,7 +139,11 @@ function intelText(w, r) {
 
 /** One decision: its sentence and the buttons that answer it (when it still waits). */
 function decisionHtml(w, d, live) {
-  const still = live.some((x) => x.key === d.key);
+  const now = live.find((x) => x.key === d.key);
+  const still = Boolean(now);
+  // (What the decision is now, when it still waits: a group that only waited when the report
+  // was written may have no way home since, and the other way round.)
+  if (now) d = { ...d, noWay: now.noWay };
   const name = d.unitKind === 'convoy' ? convoyName(w, d.unitId) : escortShort(w, d.unitId);
   let text;
   const buttons = [];
@@ -154,8 +158,9 @@ function decisionHtml(w, d, live) {
       }
     }
   } else if (d.kind === 'waiting') {
-    text = t(d.unitKind === 'escort' ? 'watch.decide.waitingEscort' : 'watch.decide.waitingConvoy', { name });
-    if (still && d.unitKind === 'escort') buttons.push(`<button type="button" data-watch="home" data-id="${escapeHtml(d.unitId)}">${escapeHtml(t('watch.home'))}</button>`);
+    // (2.12.5: stopped for want of a way by sea into a port, it is not offered « Rentrer au port ».)
+    text = t(d.noWay ? 'watch.decide.waitingNoWay' : d.unitKind === 'escort' ? 'watch.decide.waitingEscort' : 'watch.decide.waitingConvoy', { name });
+    if (still && d.unitKind === 'escort' && !d.noWay) buttons.push(`<button type="button" data-watch="home" data-id="${escapeHtml(d.unitId)}">${escapeHtml(t('watch.home'))}</button>`);
   } else if (d.kind === 'charges') {
     text = t(d.convoyId ? 'watch.decide.charges' : 'watch.decide.chargesAlone', { name, convoy: d.convoyId ? convoyName(w, d.convoyId) : '' });
     if (still) buttons.push(`<button type="button" data-watch="home" data-id="${escapeHtml(d.unitId)}">${escapeHtml(t('watch.rearm'))}</button>`);

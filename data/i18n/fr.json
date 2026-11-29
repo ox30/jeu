@@ -128,6 +128,7 @@
     "decide": {
       "reach": "{convoy} navigue sans escorte, à {km} km de vos groupes prêts au port.",
       "waitingEscort": "{name} a fini ses ordres et attend en mer.",
+      "waitingNoWay": "{name} est arrêté, sans chemin de mer vers un port.",
       "waitingConvoy": "{name} est arrêté et attend des ordres.",
       "charges": "{name} n'a plus de grenades près de {convoy} : il fait encore plonger, mais ne coulera plus rien.",
       "chargesAlone": "{name} n'a plus de grenades : il fait encore plonger, mais ne coulera plus rien.",
@@ -165,7 +166,8 @@
       "homeward": "rentre à {port}",
       "joining": "en route vers {convoy}",
       "atSea": "en mer",
-      "dry": "à sec, rentre à {port}"
+      "dry": "à sec, rentre à {port}",
+      "dryStopped": "à sec, arrêté sans chemin de mer vers un port"
     },
     "air": "Air",
     "airNone": "Aucune patrouille pendant ce quart.",
@@ -246,7 +248,8 @@
       "refit": "Ravitaillement",
       "hunting": "En chasse",
       "castingOff": "Appareillage (en route à {time})",
-      "dry": "À sec : rentre au port à {kn} nœuds"
+      "dry": "À sec : rentre au port à {kn} nœuds",
+      "dryStopped": "À sec : arrêté, sans chemin de mer vers un port"
     },
     "alert": {
       "rest": "Au repos",
@@ -295,7 +298,13 @@
       "clock": "Heure non comprise : tapez par exemple 09:30, 0930 ou 9h30.",
       "rosterAfter": "Ce moment tombe après la fin du planning des prochaines heures.",
       "offset": "Nombre d'heures après H0 non compris : tapez par exemple 6, 6.5 ou 6:30.",
-      "endAction": "Cet ordre n'est pas possible pour ce convoi."
+      "endAction": "Cet ordre n'est pas possible pour ce convoi.",
+      "shipEnd": "Trop tard : le groupe est déjà dans les eaux du port.",
+      "shipEndNoWay": "Pas possible depuis ce tracé : la carte n'a pas de chemin de mer pour cela.",
+      "shipHomeNoWay": "Pas de chemin de mer d'ici vers un port : le groupe s'arrête. Tracez-lui une route à la main.",
+      "shipHomeNoWayMember": "{names} : pas de chemin de mer d'ici vers un port, arrêté. À retirer de la formation, puis route à tracer à la main.",
+      "shipHomeNoWayDry": "Pas de chemin de mer d'ici vers un port : à sec, le groupe reste où il est.",
+      "rallyOnLand": "Le point de rendez-vous d'un groupe de soutien doit être en mer."
     },
     "join": "Rejoindre {convoy}",
     "leave": "Quitter le convoi",
@@ -445,7 +454,8 @@
     },
     "waitingRouteAir": "Tracé préparé · {n} point{s} : attend le décollage.",
     "scheduledNoRoute": "Sans route ni étapes : patrouillera au-dessus de sa base.",
-    "dry": "À sec : rentre au port le plus proche, {kn} nœuds au plus. Seul le port peut changer."
+    "dry": "À sec : rentre au port le plus proche, {kn} nœuds au plus. Seul le port peut changer.",
+    "dryStopped": "À sec, et pas de chemin de mer vers un port : le groupe reste où il est."
   },
   "sheet": {
     "type": "Appareil",
@@ -872,7 +882,12 @@
     "positionReported": "{unit} signale sa position par radio.",
     "escortRadar": "Le {escort} a reçu à {port} un des premiers radars : il voit un U-Boot en surface à 2 km, de nuit comme de jour, et repère plus sûrement celui qui vient d'attaquer.",
     "escortLowFuel": "Le {escort} est à court de mazout et rentre.",
+    "escortLowFuelNoWay": "Le {escort} est à court de mazout, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main.",
+    "escortLowFuelNoWayMember": "Le {escort} est à court de mazout, mais n'a pas de chemin de mer vers un port : il s'arrête. Retirez-le de sa formation, puis tracez-lui une route à la main.",
+    "escortNoWay": "Le {escort} n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main.",
+    "escortNoWayMember": "Le {escort} n'a pas de chemin de mer vers un port : il s'arrête. Retirez-le de sa formation, puis tracez-lui une route à la main.",
     "escortDry": "{escort} n'a plus de mazout : il rentre à {port} à {kn} nœuds au plus.",
+    "escortDryNoWay": "{escort} n'a plus de mazout et pas de chemin de mer vers un port : il reste où il est.",
     "escortDryConvoy": "{escort} n'a plus de mazout : il laisse {convoy} et rentre à {port} à {kn} nœuds au plus.",
     "convoyRaidPlanned": "",
     "objectiveFailed": "Objectif manqué : {objective}.",
@@ -1297,10 +1312,10 @@
           "id": "traces",
           "title": "Tracés et ordres sur la carte",
           "text": [
-            "Tracer : glissez depuis une unité pour tracer sa route. Glissez depuis un aérodrome vers un raid : l'escadrille prête décolle et suit votre tracé. Un tracé qui finit sur un raid vaut l'autorisation de l'attaquer ; celui d'un groupe d'escorte qui finit aux abords d'un port y entre, et celui d'un convoi suit sa propre règle ([[sea:fin-de-route|Fin de route d'un convoi]]).",
+            "Tracer : glissez depuis une unité pour tracer sa route. Glissez depuis un aérodrome vers un raid : l'escadrille prête décolle et suit votre tracé. Un tracé qui finit sur un raid vaut l'autorisation de l'attaquer ; celui d'un groupe d'escorte qui finit aux abords d'un port y entre, et celui d'un convoi suit sa propre règle ([[sea:fin-de-route|Fin de route d'un convoi]]). Les abords d'un port sont son cercle en tirets de 15 km de rayon, marqué « entrée au port » sur la carte quand un navire est choisi ; de trop loin, la carte ne le dessine pas.",
             "Corriger : cliquez l'unité pour voir les carrés de sa route. Glissez un carré pour le déplacer, un « + » pour ajouter un point entre deux carrés, l'anneau du bout pour prolonger. Double-cliquez un carré pour le retirer, ou choisissez-le d'un clic et appuyez sur Suppr.",
             "Un point choisi d'une escadrille prend une altitude avec ↑ ↓ : celle qu'elle vise en allant vers ce point. Le chenal de sortie d'un port et son chenal d'entrée ne se modifient pas.",
-            "La fin du tracé : une escadrille y orbite, sauf autre choix dans la section « Route et étapes » de sa fiche (se poser si le tracé finit aux abords d'un aérodrome) ; un navire suit sa liste de fin de route. Échap annule un tracé en cours.",
+            "La fin du tracé : une escadrille y orbite, sauf autre choix dans la section « Route et étapes » de sa fiche (se poser si le tracé finit aux abords d'un aérodrome) ; un navire suit sa liste de fin de route. Les abords d'un aérodrome sont son cercle en tirets de 12 km de rayon, sans légende, montré quand une escadrille est choisie (pas pendant son ravitaillement) ; de trop loin, la carte ne le dessine pas. Échap annule un tracé en cours.",
             "Sous silence radio, le tracé donné à un navire en haute mer reste en ocre jusqu'à la relève ([[sea:silence|Silence radio]]). Là où des unités se recouvrent, choisissez d'abord l'unité ([[sheet:piles|Unités superposées]])."
           ]
         },
@@ -1446,7 +1461,8 @@
           "text": [
             "Dans la fiche d'un convoi, la section « Route et étapes » dit ce qu'il fait au bout de son tracé ou de ses étapes, et vous laisse en décider. Sans ordre, le jeu fait comme toujours : un tracé qui passe à moins de 160 km de l'entrée d'un chenal et finit à moins de 450 km de son port est prolongé de lui-même jusqu'au port (le pilote monte à bord à l'entrée) ; un autre tracé finit par un arrêt en mer ; après ses étapes, le convoi garde le cap, et un pilote le prend s'il passe dans le cercle « Pilote » d'un chenal.",
             "Avec un ordre, le convoi suit son tracé ou ses étapes jusqu'au bout, sans le chenal, puis l'exécute : s'arrêter, garder le cap, reprendre la route de l'Amirauté au prochain point devant lui, ou entrer dans un port par le chenal de votre choix (Liverpool par le Nord de l'Irlande ou par le canal Saint-Georges, la Clyde ; Southampton par Spithead pour un convoi côtier).",
-            "Pour entrer dans un port, il gagne l'entrée du chenal par le large (il contourne l'Irlande plutôt que de traverser la mer d'Irlande pour ressortir au sud), puis remonte le chenal ; le chemin prévu se dessine en pointillé après le bout du tracé. Un convoi qui n'a plus rien à suivre exécute l'ordre tout de suite ; ou tracez-lui une route depuis son repère. Sous silence radio, l'ordre part à la relève, comme les autres."
+            "Pour entrer dans un port, il gagne l'entrée du chenal par le large (il contourne l'Irlande plutôt que de traverser la mer d'Irlande pour ressortir au sud), puis remonte le chenal ; le chemin prévu se dessine en pointillé après le bout du tracé. Un convoi qui n'a plus rien à suivre exécute l'ordre tout de suite ; ou tracez-lui une route depuis son repère. Sous silence radio, l'ordre part à la relève, comme les autres.",
+            "Un tracé qui finit aux abords d'un port (son cercle en tirets sur la carte) y entre : la fin de route devient l'entrée dans ce port, et un ordre de fin donné avant est abandonné. Un autre ordre de fin, donné ensuite, prend sa place : le convoi suit son tracé sans le chenal, comme ci-dessus, puis exécute cet ordre. En direct comme par radio, c'est le dernier donné qui compte."
           ]
         },
         {
@@ -1454,14 +1470,14 @@
           "title": "Rejoindre un convoi",
           "text": [
             "Un groupe d'escorte prend station dès qu'il est à moins de 15 km d'un convoi. « Rejoindre » (section Convois) calcule lui-même la route d'interception et contourne la terre ; « Rentrer au port » aussi. Sans aide à l'interception (Réaliste), pas de route calculée : donnez vous-même la route jusqu'au convoi, par des étapes au cap ou par un tracé, selon le réglage des ordres. Un groupe peut aussi rejoindre un traînard.",
-            "La section Convois n'apparaît que s'il y a un convoi en mer à rejoindre, ou un convoi à quitter."
+            "La section Convois n'apparaît que s'il y a un convoi en mer à rejoindre, ou un convoi à quitter. Quand le convoi entre au port, le groupe qui l'escorte y entre avec lui."
           ]
         },
         {
           "id": "soutien",
           "title": "Groupes de soutien",
           "text": [
-            "Un groupe de soutien réunit des groupes d'escorte (page Formations, barre du haut) : il devient une seule unité, avec une fiche et les mêmes ordres pour tous. Ses groupes appareillent, escortent et chassent ensemble, en ligne de file derrière le chef. Quand le plus court d'entre eux arrive au bout de son autonomie, tout le groupe rentre au port.",
+            "Un groupe de soutien réunit des groupes d'escorte (page Formations, barre du haut) : il devient une seule unité, avec une fiche et les mêmes ordres pour tous. Ses groupes appareillent, escortent et chassent ensemble, en ligne de file derrière le chef. Quand le chef entre dans un port, les autres groupes y entrent aussi. Quand le plus court d'entre eux arrive au bout de son autonomie, tout le groupe rentre, dans le même port.",
             "Au port, la sortie choisie est la première étape de tous : elle attend « Appareiller » ou l'heure programmée ([[sea:appareiller|Appareiller]]). La fiche d'un membre dit par qui viennent ses ordres et y mène par « Voir la formation ». « Composer… » ouvre la page Formations ; « Dissoudre » rend à chaque groupe ses propres ordres ; onglet Membres, « Prendre… » fait passer dans le groupe de soutien tous les groupes d'un autre.",
             "Le rendez-vous d'un groupe de soutien se règle dans son onglet Rassemblement : sur le chef, qui appareille à son heure avec ses propres ordres et que chaque groupe rejoint en mer, ou sur un point à une heure donnée ([[air:rassemblement|Rassemblement]]). Un groupe en haute mer sous silence radio ne peut pas être mis dans un groupe de soutien : il faut le joindre au port ou en eaux suivies."
           ]
@@ -1474,7 +1490,8 @@
             "En mer, la barre de commandes d'un groupe d'escorte donne « Face aux U-Boote ». Rester : le groupe garde son poste et n'attaque qu'un U-Boot qu'il peut rejoindre sans lâcher son convoi (30 min et 15 km au plus) ; un attaquant aperçu plus loin est seulement forcé à plonger.",
             "Chasser : il quitte le convoi pour un contact frais et revient seul : U-Boot coulé ou touché, contact perdu (la recherche ne le retrouve qu'une fois sur trois), ou grenades tombées au tiers gardé pour le convoi. Le convoi reste sans escorte pendant ce temps. « Stop » ou tout autre ordre interrompt une chasse.",
             "Section « Chasse aux U-Boote » : grenadage plein, dix grenades par passe ; économe, cinq, avec moins de chances de couler ou de toucher, mais deux fois plus de passes. Un U-Boot tenu à l'ASDIC reçoit une passe de grenades toutes les 10 minutes. À vide, le groupe passe encore, à blanc : le U-Boot reste en plongée et perd le convoi, sans rien risquer. Les grenades se refont au port, avec le mazout.",
-            "« Au port » rentre au port choisi dans la section « Retour au port » ; les routes de mer contournent la terre, et un tracé qui finit aux abords d'un port y entre. Section « Route et étapes » : que faire à la fin du tracé ou des étapes (s'arrêter, garder le cap, chercher un U-Boot sur place, rejoindre un convoi, entrer au port)."
+            "« Au port » rentre au port choisi dans la section « Retour au port » ; les routes de mer contournent la terre. Section « Route et étapes » : que faire à la fin du tracé ou des étapes (s'arrêter, garder le cap, chercher un U-Boot sur place, rejoindre un convoi, entrer au port).",
+            "Un tracé qui finit aux abords d'un port (son cercle en tirets sur la carte) y entre : pour ce tracé, la liste montre « Entrer au port », puis elle revient à votre choix d'avant. Un autre choix, fait pendant ce tracé, prend sa place : le groupe suit son tracé jusqu'aux eaux du port, à 20 km, sans y entrer, puis fait ce que vous avez choisi. Une fois le groupe dans ces eaux, il est trop tard."
           ]
         },
         {
@@ -1500,7 +1517,8 @@
           "id": "autonomie",
           "title": "Autonomie",
           "text": [
-            "Un groupe rentre de lui-même quand il ne lui reste que de quoi regagner le port le plus proche, plus un jour de marge (« Retour au port » montre la distance et le temps pour chaque port). Si vous le retenez en mer et que son mazout s'épuise, il quitte tout, convoi compris, et se traîne au port le plus proche à 7 nœuds au plus : vous ne pouvez plus que choisir son port."
+            "Un groupe rentre de lui-même quand il ne lui reste que de quoi regagner le port le plus proche, plus un jour de marge (« Retour au port » montre la distance et le temps pour chaque port). Si vous le retenez en mer et que son mazout s'épuise, il quitte tout, convoi compris, et se traîne au port le plus proche à 7 nœuds au plus : vous ne pouvez plus que choisir son port.",
+            "Au fond d'un bras de mer, la carte n'a parfois pas de chemin de mer vers un port. Le groupe s'arrête alors et le journal le dit : tracez-lui une route à la main jusqu'à la mer libre, puis renvoyez-le au port. Un groupe d'une formation en est d'abord retiré. Ne le laissez pas tomber à sec là : un groupe à sec ne reçoit plus de tracé, il y reste."
           ]
         },
         {
@@ -2446,7 +2464,9 @@
     "escortLowFuel": {
       "title": "Escorte à court",
       "text": "{escort} doit rentrer se ravitailler : {convoy} n'a plus d'escorte.",
-      "alone": "{escort} doit rentrer se ravitailler."
+      "alone": "{escort} doit rentrer se ravitailler.",
+      "noWay": "{escort} doit rentrer se ravitailler, mais n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui une route à la main.",
+      "noWayMember": "{escort} doit rentrer se ravitailler, mais n'a pas de chemin de mer vers un port : il s'arrête. Retirez-le de sa formation, puis tracez-lui une route à la main."
     },
     "seaStop": {
       "title": "Convoi attaqué",
@@ -2461,7 +2481,8 @@
     "escortDry": {
       "title": "Escorte à sec",
       "text": "{escort} n'a plus de mazout : il rentre à {port} à {kn} nœuds, {convoy} n'a plus d'escorte.",
-      "alone": "{escort} n'a plus de mazout : il rentre à {port} à {kn} nœuds."
+      "alone": "{escort} n'a plus de mazout : il rentre à {port} à {kn} nœuds.",
+      "noWay": "{escort} n'a plus de mazout et pas de chemin de mer vers un port : il reste où il est."
     },
     "convoyStopped": {
       "title": "Navires arrêtés",
@@ -3017,7 +3038,7 @@
       "headings": "Choisir une sortie en fait la première étape du groupe : en rade, ou par un chenal jusqu'au large. Elle attend « Appareiller » ou l'heure programmée, avec les étapes au cap qui la suivent. À l'heure dite, le groupe appareille avec ce qui est préparé, ou sort en rade et y attend vos ordres s'il n'y a rien."
     },
     "comms": "En haute mer, sous silence radio, la position d'un navire est une estimation et vos ordres partent par radio à la relève suivante. D'ici là ils restent sur la carte, en ocre, et se modifient encore. Une route envoyée par radio peut être lue par le B-Dienst ; au projecteur d'un avion en vue, ou portée par un groupe d'escorte, elle ne l'est pas. « Demander la position » fait répondre le navire à la relève : un point sûr pour vous, un relèvement pour les U-Boote.",
-    "convoys": "Le groupe prend station dès qu'il est à moins de 15 km d'un convoi. « Rejoindre » calcule lui-même la route d'interception (sauf en Réaliste) et contourne la terre ; « Rentrer au port » aussi. Une route qui finit aux abords d'un port y entre.",
+    "convoys": "Le groupe prend station dès qu'il est à moins de 15 km d'un convoi. « Rejoindre » calcule lui-même la route d'interception (sauf en Réaliste) et contourne la terre ; « Rentrer au port » aussi. Une route qui finit aux abords d'un port (son cercle en tirets sur la carte) y entre.",
     "uboats": "Rester : le groupe garde son poste et n'attaque qu'un U-Boot qu'il peut rejoindre sans lâcher son convoi (30 min et 15 km au plus). Chasser : il quitte le convoi pour un contact frais et revient seul, U-Boot coulé, contact perdu ou grenades tombées au tiers gardé pour le convoi ; le convoi reste sans escorte pendant ce temps. Grenadage plein : dix grenades par passe ; économe : cinq, avec moins de chances mais deux fois plus de passes. À vide, le groupe passe encore, à blanc : le U-Boot reste en plongée et perd le convoi.",
     "rallyAir": {
       "draw": "Sur le chef : les membres décollent à leur heure et rejoignent le chef, qui les attend au-dessus de sa base (15 min au plus). Sur un point : avec une heure de rendez-vous, la formation part à cette heure et les premiers arrivés l'attendent ; pour la route d'après, glissez depuis le point RV sur la carte. S'il manque une escadrille à l'heure, la question vous est posée : attendre (pas plus que le délai saisi), partir lentement pour être rattrapé, ou partir sans elle ; sans réponse, le choix fait ici s'applique.",

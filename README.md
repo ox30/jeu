@@ -8,7 +8,7 @@ avec un menu principal, un tutoriel en cinq leçons et une aide illustrée.
 Le cahier des charges complet se trouve dans le projet claude.ai « Jeu navigateur seconde
 guerre mondiale ».
 
-**Version 2.12.0** (lot M2.10, interface, équilibre et tutoriel ; puis l'idée B de l'audit,
+**Version 2.12.5** (lot M2.10, interface, équilibre et tutoriel ; puis l'idée B de l'audit,
 les retours des premières parties d'essai en quatre tours, le rangement des textes d'aide, et
 les quarts dès qu'il y a des navires).
 Les décisions qui guident les lots M2.7 à M2.10 sont dans `claude/decisions-audit-m2.md`
@@ -17,6 +17,154 @@ rangement de l'aide suit `claude/textes-aide-plan-rangement.md` ; son journal, a
 « ancienne clé → nouvelle place », est dans `docs/journal-aide-en-jeu.md`. Les quarts dès
 qu'il y a des navires (décision du 20 novembre 2026) ont leur journal dans
 `docs/journal-quarts.md`, avec les mesures du joueur automatique.
+
+## Nouveautés de la 2.12.5 : un groupe arrêté faute de chemin le dit
+
+La réponse de Florian du 29 novembre 2026. Cette version touche la simulation, pour des
+lignes de journal : aucun navire ne bouge autrement qu'à la 2.12.4.
+
+- **Un groupe qui s'arrête faute de chemin de mer vers un port a sa ligne au journal** :
+  « Le 2e groupe d'escorte n'a pas de chemin de mer vers un port : il s'arrête. Tracez-lui
+  une route à la main. » C'est le cas après « Rentrer au port », en direct ou par radio,
+  avec le chef de son groupe de soutien, après une chasse, au bout d'un tracé qui finit par
+  « Entrer au port », ou quand son convoi n'est plus en mer. Il le dit une fois, quand il
+  s'arrête.
+- **Un groupe d'une formation** ne reçoit pas de tracé à lui : la ligne dit « Retirez-le de
+  sa formation, puis tracez-lui une route à la main ».
+- **À court de mazout, sans chemin** : le rapport ne dit plus « et rentre ». Il dit que le
+  groupe s'arrête et ce qu'il faut faire, dans le journal comme dans le bandeau.
+- **Le bandeau « Escorte à court » reste affiché** tant que le groupe n'est pas en route
+  vers un port : avant, le jeu le croyait déjà reparti.
+- **À sec, sans chemin** : le rapport ne dit plus « il rentre à … », avec un nom de port
+  vide. Il dit « il reste où il est », et la fiche « À sec : arrêté, sans chemin de mer
+  vers un port ». Un groupe à sec ne peut pas recevoir de tracé (règle d'avant) : il est
+  bloqué pour de bon. C'est une question posée à Florian, pas un changement de cette
+  version.
+- **Le rapport de quart** ne propose plus « Rentrer au port » pour un groupe arrêté faute
+  de chemin : il dit « est arrêté, sans chemin de mer vers un port ». Un rapport déjà écrit
+  suit l'état du groupe.
+- **L'aide**, page « Autonomie », dit quoi faire au fond d'un bras de mer.
+- **Un défaut plus ancien, corrigé** : un groupe d'une formation, séparé de son chef par
+  une terre, écrivait « la côte est droit devant » plusieurs fois par minute, des milliers
+  de lignes. Il le dit une fois. Il ne contourne toujours pas la terre : question posée à
+  Florian.
+- La langue de terre de 5 km près d'un port reste comme à la 2.12.4 : Florian, « cela ne
+  se verra pas ».
+
+## Nouveautés de la 2.12.4 : plus d'arrêt à terre, et le port du chef
+
+Les réponses de Florian du 29 novembre 2026. Cette version touche la simulation.
+
+- **Un groupe de soutien entre au port de son chef.** Quand le chef entre dans un port, les
+  autres groupes entrent dans ce port-là ; avant, chacun allait au port le plus proche de
+  lui. Si le chef change de port, ils changent aussi. Quand le plus court en autonomie
+  rentre, tous rentrent dans le même port que lui. Les boutons « Rentrer au port » et
+  « Rentrer réarmer » d'un rapport de quart envoient aussi tout le groupe dans un seul
+  port, le plus proche du chef.
+- **Un escorteur entre au port avec son convoi.** Le jeu le faisait déjà ; l'aide le dit
+  maintenant, et un test le garde.
+- **Une étape au cap sans fin, près d'un port, ne mène plus à terre.** À moins de 20 km
+  d'un port, le jeu ne surveillait pas la côte pour un navire sur ses étapes : un cap vers
+  l'intérieur lui faisait traverser la terre, et il s'y arrêtait à 20 km. Il ne traverse
+  plus qu'une langue de terre du port, large de 5 km au plus, derrière laquelle la mer
+  revient ; sinon il s'arrête devant la côte.
+- **Pas de chemin pour rentrer** : le groupe s'arrête et attend, et la fiche le dit. Avant,
+  il gardait la route qu'il avait et la suivait comme si elle menait au port. S'il est posé
+  sur la terre de la carte à moins de 45 km d'un port, il y entre tout droit, comme un
+  tracé dessiné jusqu'au port.
+- **Un navire arrêté sur la terre de la carte peut recevoir un tracé** qui le ramène en
+  mer, si la mer est à moins de 20 km sur ce tracé. Avant, tout tracé lui était refusé.
+- **Un groupe dans les eaux intérieures d'un port, à qui l'on dit de rejoindre un convoi**,
+  sort par le chenal. Avant, depuis la Clyde, il allait droit sur le convoi, une demi-heure
+  à travers la terre. Et un groupe qui contourne une terre le fait dès qu'elle est devant
+  lui, pas seulement toutes les cinq minutes.
+- **Un navire posé sur un cap ou un îlot plus fin que le contrôle des tracés** n'y est plus
+  arrêté : il continue jusqu'à l'eau, juste devant.
+- **Le rendez-vous d'un groupe de soutien est en mer** : un point posé sur la terre est
+  refusé, et les groupes le rejoignent par la mer. Avant, ils y allaient tout droit.
+- **Le singe** vérifie maintenant qu'aucun groupe n'est arrêté sur la terre de la carte. Il
+  n'appelle plus la sortie du port pour un groupe déjà en mer : ce faux ordre lui faisait
+  traverser la terre, et cachait les vrais cas.
+
+## Nouveautés de la 2.12.3 : un tracé qui finit au port
+
+Les réponses de Florian du 28 novembre 2026. Cette version touche la simulation.
+
+- **Un tracé qui finit aux abords d'un port a ce port pour fin de route**, quoi qu'on ait
+  dit au navire avant. Un autre ordre de fin, donné ensuite à la main (un autre port, un
+  convoi à rejoindre, un arrêt), prend sa place. La règle vaut pour un convoi et pour un
+  groupe d'escorte, en direct et par radio : c'est le dernier donné qui compte.
+- **Groupe d'escorte** : la liste « En fin de tracé » de sa fiche reste affichée quand son
+  tracé entre au port, et montre « Entrer au port : … ». Avant, elle disparaissait, et rien
+  ne permettait de changer d'avis. Cette fin vaut pour ce tracé seulement : ensuite, la
+  liste revient au choix d'avant. Avec un autre choix, le groupe suit son tracé jusqu'aux
+  eaux du port, à 20 km, sans y entrer, puis fait ce qu'on lui a dit. Une fois dans ces
+  eaux, il est trop tard, et la fiche le dit.
+- **Groupe de soutien** : ses groupes restent ensemble. Ceux qui rentraient avec leur chef
+  reprennent leur poste quand le chef ne rentre plus.
+- **Par radio**, un ordre de fin et un tracé partis dans le même quart : jusqu'ici l'ordre
+  l'emportait toujours. Maintenant, un tracé qui finit au port, envoyé après l'ordre, le
+  retire de la liste « Ordres en route » ; un ordre envoyé après le tracé tient, même si
+  un point du tracé est déplacé ensuite. L'ordre retiré ne revient pas si le tracé est
+  annulé ou refusé à la relève : la liste montre ce qui attend. Il en va de même quand l'un
+  des deux passe au projecteur d'un avion et que l'autre attend la relève.
+- **Convoi** : rien d'autre ne change. Un ordre de fin donné après un tracé qui entrait au
+  port lui fait toujours suivre ce tracé sans le chenal.
+- **Deux défauts plus anciens, trouvés en route, sont corrigés.** Un navire qui gardait le
+  cap à moins de 20 km d'un port traversait la terre et y restait : il s'arrête maintenant
+  devant la côte. Et quand le chef d'un groupe de soutien s'arrêtait au bout de son tracé,
+  les autres groupes continuaient seuls, droit devant : ils s'arrêtent avec lui.
+- **Le cercle des abords d'un aérodrome est une ellipse**, comme celui d'un port : son bord
+  est à 12 km tout autour, en vraie distance. Le rond d'avant laissait dehors jusqu'à un
+  septième de la zone, d'est en ouest, dans le nord de la carte.
+
+## Nouveautés de la 2.12.2 : les abords d'un aérodrome
+
+Les réponses de Florian du 26 novembre 2026 (soir) aux trois questions de la 2.12.1. Deux
+changent l'aide ; la simulation ne change pas.
+
+- **L'aide dit aussi ce que sont les abords d'un aérodrome** (rubrique « Tracés et ordres
+  sur la carte ») : « Les abords d'un aérodrome sont son cercle en tirets de 12 km de rayon,
+  sans légende, montré quand une escadrille est choisie (pas pendant son ravitaillement) ;
+  de trop loin, la carte ne le dessine pas. » Un tracé d'escadrille qui finit dedans peut
+  finir par un atterrissage, à choisir dans sa fiche.
+- **Le mot reste « abords »** : c'est celui des textes aéronautiques français pour ce qui
+  entoure un aérodrome. Le circuit d'aérodrome (ou tour de piste) est le trajet qu'un avion
+  y suit pour se poser ; le jeu n'en dessine pas. Les sources sont dans
+  `docs/journal-aide-en-jeu.md`.
+- **Fin de route d'un convoi** : la rubrique a un paragraphe de plus. « Un tracé qui finit
+  aux abords d'un port (son cercle en tirets sur la carte) y entre ; si le convoi avait déjà
+  reçu un ordre de fin, cet ordre est abandonné. Un ordre donné après ce tracé reprend la
+  main, et le convoi n'entre plus au port. Sous silence radio, un ordre de fin parti à la
+  même relève que le tracé s'applique après lui. » Le jeu le faisait déjà.
+- **La troisième réponse** (porter la décision du 26 novembre sur les arrêts de
+  l'Atlantique dans le cahier des charges et dans les décisions de l'audit) n'est pas
+  faite : ces deux fichiers du projet sont des copies de documents en ligne de Florian. Voir
+  le journal.
+
+## Nouveautés de la 2.12.1 : les abords d'un port
+
+Les réponses de Florian du 26 novembre 2026 aux questions de la 2.12.0 et de la 2.11.1. Une
+seule change le jeu.
+
+- **L'aide dit ce que sont les abords d'un port** (rubrique « Tracés et ordres sur la
+  carte ») : « Les abords d'un port sont son cercle en tirets de 15 km de rayon, marqué
+  « entrée au port » sur la carte quand un navire est choisi ; de trop loin, la carte ne le
+  dessine pas. » La rubrique « Chasse aux U-Boote » et la bulle « Convois » d'un groupe
+  d'escorte, qui emploient le mot, renvoient à ce cercle : « (son cercle en tirets sur la
+  carte) ». Les approches des ports sont autre chose : les 80 km des eaux suivies.
+- **Décisions notées, sans rien changer au jeu** :
+  - l'Atlantique garde ses alertes en direct près de nous. Il s'arrête plus souvent que la
+    cible de 30 à 60 du M2.8 ; c'est accepté pour ce scénario long ;
+  - les eaux suivies suffisent pour les « abords des côtes » ;
+  - le 233 Sqn reste à Aldergrove, avec l'ASV ;
+  - près de nous, l'alerte sonne en direct, puis la relève s'arrête si la décision attend
+    encore ;
+  - le rythme des quarts se déduit des navires, sans clé dans les scénarios, et
+    l'entraînement y passe aussi ;
+  - le cadran de l'horloge quitte la barre du haut sous 1 100 px de large ;
+  - une partie d'Adlertag d'avant la 2.12.0 reste sans le 502 ni le 233 Sqn ;
+  - une astuce ne remplace pas celle qui est affichée.
 
 ## Nouveautés de la 2.12.0 : les quarts dès qu'il y a des navires
 
@@ -877,7 +1025,7 @@ facilite les tests et l'équilibrage.
 ## Tests
 
 ```
-npm test          # les 501 tests, environ quatre minutes
+npm test          # les 554 tests, environ quatre minutes
 npm run lint      # ESLint (outils de développement : npm ci --prefix tools)
 npm run fuzz      # 10 000 ordres au hasard par scénario, environ quatre minutes
 npm run smoke     # le jeu dans Chrome sans écran : leçons, pages, fiches, corrections, quarts, menu, interface
@@ -913,6 +1061,36 @@ Le filet du M2.7 :
   chaque page et chaque sorte de fiche s'ouvre dans chaque scénario, et les corrections du
   M2.7 sont rejouées (plaques empilées, touches d'un clavier AZERTY, bilan de fin, briefing
   de campagne, garde-fou sur une erreur provoquée).
+- Les tests de la 2.12.5 (`tests/ashore.test.js`, six tests) : un groupe à court de mazout
+  dans un loch sans issue, au journal, dans le bandeau et au rapport de quart, puis le
+  tracé à la main qui l'en sort ; un groupe à sec au même endroit ; « Rentrer au port »
+  pour un groupe de soutien, pour un groupe seul et par radio ; le rapport de quart déjà
+  écrit ; la côte dite une fois par un groupe séparé de son chef, redite ailleurs, gardée
+  par une sauvegarde.
+- Les tests de la 2.12.4 (`tests/ashore.test.js`) : des caps sans fin tout autour de
+  Liverpool et de la Clyde, dont aucun ne finit à terre ; pas de chemin pour rentrer, en
+  mer et à terre ; un groupe qui ne peut pas rejoindre son convoi ; un tracé qui
+  sort un navire de la terre de la carte ; le groupe de soutien qui entre au port de son
+  chef, qui le suit s'il en change, et qui rentre ensemble pour l'autonomie ; l'escorteur
+  qui entre au port avec son convoi.
+- Les tests de la 2.12.3 (`tests/portend.test.js`) : un tracé qui finit au port et un ordre
+  de fin, donnés dans un sens puis dans l'autre, en direct, par radio et au projecteur,
+  pour un convoi et pour un groupe ; un tracé redessiné ; un tracé qui suit l'estuaire de
+  la Clyde jusqu'au quai ; « Garder le cap » près d'un port ; un groupe de soutien ; un
+  groupe encore au port. Le bord dessiné des abords d'un aérodrome est le bord de la zone
+  (`tests/camera.test.js`). L'essai de fumée lit « Entrer au port » dans la fiche d'un
+  groupe dont le tracé entre à la Clyde, choisit autre chose, puis essaie trop tard et lit
+  « Trop tard ». Le singe trace des lignes qui finissent au port, en direct et par radio,
+  donne un autre ordre de fin une fois sur deux, et vérifie qu'un groupe qui entre au port
+  par son tracé en garde le dernier pas (`tools/bot/monkey.mjs`).
+- Les tests de la 2.12.2 : l'aide dit ce que sont les abords d'un aérodrome, avec le
+  chiffre des règles, et la rubrique « Fin de route d'un convoi » dit ce que fait un tracé
+  qui finit aux abords d'un port, avec ou sans ordre de fin (`tests/help.test.js`). L'essai
+  de fumée lit les deux phrases dans l'aide du jeu, et la première dans celle de
+  `dist/index.html`.
+- Le test de la 2.12.1 : l'aide dit ce que sont les abords d'un port, avec le chiffre des
+  règles, et tout autre emploi du mot renvoie au cercle (`tests/help.test.js`) ; l'essai de
+  fumée lit la phrase dans l'aide du jeu, puis dans celle de `dist/index.html`.
 - Les tests de la 2.12.0 : la règle des quarts vérifiée sur chaque fichier de scénario,
   leçons comprises (`tests/scenarios.test.js`) ; l'alerte en direct pour un navire en eaux
   suivies ou sous un de nos avions, le rapport seul en haute mer, et le rapport qui note

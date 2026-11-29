@@ -396,6 +396,37 @@ export function seaPath(world, from, to, endKm = 0, avoid = null) {
   return null;
 }
 
+/**
+ * The part of a line drawn into the circle of a port that stays short of its harbour waters
+ * (2.12.3): the points of `points` from `from` on, up to the last place that is more than
+ * `nearKm` from the port and, within `landKm` of it, not on the land of the chart (a line
+ * into port may cross land that close to the port; farther out it was checked when drawn).
+ * [] when the first step already leaves it; null when `from` itself is in those waters or on
+ * that land.
+ */
+export function shortOfHarbour(world, from, points, port, nearKm, landKm, stepKm = 1.5) {
+  const out = (x, y) => {
+    const d = distance(x, y, port.x, port.y);
+    return d < nearKm || (d < landKm && world.terrain.isLand(x, y));
+  };
+  let [ax, ay] = from;
+  if (out(ax, ay)) return null;
+  const kept = [];
+  for (const [bx, by] of points) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / stepKm));
+    for (let s = 1; s <= steps; s++) {
+      const f = s / steps;
+      if (!out(ax + (bx - ax) * f, ay + (by - ay) * f)) continue;
+      const g = (s - 1) / steps;
+      if (g > 0) kept.push([ax + (bx - ax) * g, ay + (by - ay) * g]);
+      return kept;
+    }
+    kept.push([bx, by]);
+    [ax, ay] = [bx, by];
+  }
+  return kept;
+}
+
 /** Length (km) of a route by sea, or Infinity. */
 export function seaPathKm(world, from, to) {
   const path = seaPath(world, from, to);

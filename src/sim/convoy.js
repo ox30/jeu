@@ -240,6 +240,37 @@ function checkPilot(world, u) {
   return false;
 }
 
+/**
+ * Whether the land ahead of a ship near a port is a strip of the harbour: no wider than
+ * `navigation.harbourStripKm` on its heading, with the sea behind it, before the edge of the
+ * waters of that harbour (`navigation.harbourKm` from the port). Looked at every half
+ * kilometre from the ship, the land it may stand on included. (Without the width, one
+ * sample of water in a creek 26 km of land away was leave to cross it all.)
+ */
+function seaAgainInHarbour(world, u, dx, dy, port) {
+  const N = world.rules.navigation;
+  let landFrom = world.terrain.isLand(u.x, u.y) ? 0 : null;
+  for (let k = 0.5; k < 3 * N.harbourKm; k += 0.5) {
+    const x = u.x + dx * k;
+    const y = u.y + dy * k;
+    if (distance(x, y, port.x, port.y) >= N.harbourKm) return false;
+    if (world.terrain.isLand(x, y)) {
+      if (landFrom === null) landFrom = k;
+      if (k - landFrom > N.harbourStripKm) return false;
+    } else if (landFrom !== null) return true;
+  }
+  return false;
+}
+
+/** Whether the land a ship stands on gives way to the sea within twice the look kept ahead, on its heading. */
+function seaJustAhead(world, u, dx, dy) {
+  const N = world.rules.navigation;
+  for (let k = 0.5; k <= 2 * N.coastLookaheadKm; k += 0.5) {
+    if (!world.terrain.isLand(u.x + dx * k, u.y + dy * k)) return true;
+  }
+  return false;
+}
+
 /** Stops the ship when the coast is right ahead (a leg that runs aground). */
 function checkCoast(world, u) {
   const N = world.rules.navigation;
@@ -247,11 +278,31 @@ function checkCoast(world, u) {
   const ax = u.x + dx * N.coastLookaheadKm;
   const ay = u.y + dy * N.coastLookaheadKm;
   if (!world.terrain.isLand(ax, ay)) return false;
-  const nearPort = world.ports.some((p) => distance(u.x, u.y, p.x, p.y) < N.harbourKm);
-  if (nearPort) return false;
+  // Near a port the coast is all round, and a group that follows its leader there is let be.
+  // (2.12.3.) Not a ship that only keeps its course: « Garder le cap » at the end of a line
+  // near a port took it across the land, and left it there. (2.12.4.) A ship on its legs only
+  // where the land ahead is the harbour's: where the sea comes back before the edge of the
+  // waters of the harbour; a leg that led inland took the ship across the land too, to stop
+  // on it at that edge. And not a group making for a convoy: it rounds the land, or goes out
+  // by the channel (naval.js, steerForConvoy); with no way at all it stops at sea.
+  // (2.12.4.) Itself on the land of the chart: a headland or an islet thinner than the look
+  // kept on a line when it is drawn, which its route crossed, or the land of a harbour.
+  // Stopped there, it could be given no route: it goes on to the water just ahead, and is
+  // stopped, if it must be, at sea.
+  if (world.terrain.isLand(u.x, u.y) && seaJustAhead(world, u, dx, dy)) return false;
+  const port = world.ports.find((p) => distance(u.x, u.y, p.x, p.y) < N.harbourKm);
+  if (port && u.followEscort) return false;
+  if (port && u.plan.length > 0 && seaAgainInHarbour(world, u, dx, dy, port)) return false;
   u.state = 'waiting';
   u.plan = [];
   u.legState = null;
+  // (2.12.5.) A group in station is set going again by its leader at every look
+  // (formations.js): stopped again where it was, it does not say so again. (Before, a member
+  // kept from its leader by a land said it several times a minute, for as long as that lasted.)
+  // (`coastSaid`: where it last said it; forgotten in station, out of the formation, in port.)
+  const again = Boolean(u.followEscort && u.coastSaid && distance(u.x, u.y, u.coastSaid[0], u.coastSaid[1]) < N.coastLookaheadKm);
+  if (again) return true;
+  if (u.followEscort) u.coastSaid = [u.x, u.y];
   emit(world, 'convoyStopped', { convoy: u.name, convoyId: u.id, x: ax, y: ay, unitKind: u.kind });
   return true;
 }
@@ -271,6 +322,10 @@ export function stepShip(world, u, dt, onArrive) {
   u.heading = u.course;
   const v = legSpeed(u, u.plan[0]);
   const [dx, dy] = stepAlong(u.heading, v * dt, u.y);
+  // (2.12.4.) The coast is looked at once a minute; a leg begun right at the shore put the
+  // ship on the land in between. At sea, with land where this step would take it: looked at now.
+  // (The pilot first, as at each look: a convoy at the mouth of its channel is taken in.)
+  if (world.terrain.isLand(u.x + dx, u.y + dy) && !world.terrain.isLand(u.x, u.y) && (checkPilot(world, u) || checkCoast(world, u))) return;
   u.x += dx;
   u.y += dy;
   if (world.t % world.rules.navigation.checkEveryS === 0) {
@@ -841,6 +896,11 @@ function portAtEnd(world, c, last) {
   return found ? { port: found, d: best } : null;
 }
 
+/** Whether a line drawn for this ship ends in the circle of a port that takes it (2.12.3). */
+export function endsInPort(world, c, points) {
+  return Boolean(points && points.length && portAtEnd(world, c, points[points.length - 1]));
+}
+
 /**
  * The port a line drawn for this convoy from `from` would be taken into by itself, told
  * nothing else: { port, channel } (channel '' for a line that ends in the port), or null.
@@ -851,6 +911,29 @@ export function approachFor(world, c, from, points) {
   if (approach) return { port: approach.port, channel: approach.channel };
   const end = portAtEnd(world, c, points[points.length - 1]);
   return end ? { port: end.port, channel: '' } : null;
+}
+
+/**
+ * The length (km) of the land of the chart a line starts on, up to the first water: 0 for a
+ * line that starts at sea, or when the land goes on beyond `navigation.harbourKm`.
+ */
+function landUnderfoot(world, line) {
+  const N = world.rules.navigation;
+  if (!world.terrain.isLand(line[0][0], line[0][1])) return 0;
+  let along = 0;
+  for (let i = 1; i < line.length; i++) {
+    const [ax, ay] = line[i - 1];
+    const [bx, by] = line[i];
+    const len = distance(ax, ay, bx, by);
+    const steps = Math.max(1, Math.ceil(Math.max(len, Math.hypot(bx - ax, by - ay))));
+    for (let s = 1; s <= steps; s++) {
+      const f = s / steps;
+      if (along + f * len > N.harbourKm) return 0;
+      if (!world.terrain.isLand(ax + (bx - ax) * f, ay + (by - ay) * f)) return along + f * len + 0.01;
+    }
+    along += len;
+  }
+  return 0;
 }
 
 /**
@@ -907,7 +990,11 @@ export function routeConvoy(world, c, points, { keepHead = false } = {}) {
 
   // From the roads on, the route must keep to the sea (the harbour channel is charted).
   const full = roads ? pts.slice(roads.length - 1) : [[c.x, c.y], ...pts];
-  const skipStart = !roads && c.state === 'inPort' && !c.anchored ? rules.harbourMarginKm : 0;
+  // (2.12.4.) A ship stopped on the land of the chart (it should not be, and a few ways led
+  // there) can be drawn out of it: the land it stands on does not count, as far as the sea
+  // if that is within the waters of a harbour's width.
+  const ashore = !roads && c.state !== 'inPort' ? landUnderfoot(world, full) : 0;
+  const skipStart = !roads && c.state === 'inPort' && !c.anchored ? rules.harbourMarginKm : ashore;
   const skipEnd = destination ? rules.harbourMarginKm : 0;
   const land = world.terrain.findLandOnRoute(full, skipStart, skipEnd);
   if (land) {
@@ -925,6 +1012,14 @@ export function routeConvoy(world, c, points, { keepHead = false } = {}) {
     // left port on a line drawn could have neither a point moved nor its route lengthened.)
     c.routeHead = roads ? roads.length : 0;
     c.homeward = Boolean(destination);
+    // (2.12.3.) A line that ends in the circle of a port has that port for its end, whatever
+    // the group was told before: its sheet shows « Entrer au port : … » (naval.js,
+    // shipEndNow). Told otherwise afterwards, it follows the line up to the waters of the
+    // harbour (setShipEndAction). What it was told before is kept for its later routes: an end the
+    // game gave to one line does not send the group back into that port at the end of the next.
+    c.lineIntoPort = Boolean(destination);
+    c.homeWith = null; // a line of its own: no longer going in with the leader of its support group
+    c.homeAsked = null;
     // A route drawn for a group with a convoy, or hunting, takes it away: it does not take
     // station again with that convoy by itself; and the hunt is over.
     if (c.state === 'escorting' || c.state === 'hunting') c.leftConvoy = c.escorting || c.huntFor;

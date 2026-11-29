@@ -73,6 +73,21 @@ function buildActions(rnd, world) {
     routeConvoy: () => { const c = pick(ships()); if (c) O.routeConvoy(w, c, [near(c, 300), near(c, 600)]); },
     editShipRoute: () => { const c = pick(ships()); if (c && c.route && c.route.length) O.editShipRoute(w, c, [...c.route.slice(0, 1), near(c, 400)]); },
     admiraltyRoute: () => { const c = pick(w.convoys); if (c && c.admiraltyRoute.length > 1) O.routeConvoy(w, c, c.admiraltyRoute.slice(1)); },
+    // (2.12.3.) A line that ends in the circle of a port, by sea when there is a way; then,
+    // half the time, another end told while the line is still ahead.
+    routeIntoPort: () => {
+      const c = (rnd() < 0.6 && pick(w.escorts)) || pick(ships());
+      // (A group: a port that takes it, most of the time.)
+      const own = c && c.kind === 'escort' && rnd() < 0.8 ? sim.naval.shipEndChoices(w, c).filter((x) => x.kind === 'port').map((x) => w.byId.port.get(x.id)) : [];
+      const p = pick(own) || pick(w.ports);
+      if (!c || !p) return;
+      const a = rnd() * Math.PI * 2;
+      const km = rnd() * w.rules.navigation.portBubbleKm;
+      const end = [p.x + Math.cos(a) * km, p.y + Math.sin(a) * km];
+      const way = rnd() < 0.7 ? sim.searoute.seaPath(w, [c.x, c.y], end, w.rules.convoy.harbourMarginKm) : null;
+      O.routeConvoy(w, c, way && way.length ? way : [near(c, 60), end]);
+      if (rnd() < 0.5) sim.naval.setShipEndAction(w, c, pick(c.kind === 'convoy' ? convoyEnds(c) : sim.naval.shipEndChoices(w, c)) || { kind: 'stop' });
+    },
     setZigzag: () => { const c = pick(w.convoys); if (c) O.setZigzag(w, c, rnd() < 0.5); },
     shipSpeed: () => { const c = pick(w.convoys); if (c) (rnd() < 0.5 ? O.setConvoySpeed(w, c, rnd() * 14) : O.setShipSpeedPct(w, c, rnd() * 130)); },
     setShipBoost: () => { const c = pick(ships()); if (c) O.setShipBoost(w, c, rnd() < 0.5); },
@@ -90,7 +105,9 @@ function buildActions(rnd, world) {
       const e = pick(w.escorts);
       if (e && e.routeHead > 0) O.editShipRoute(w, e, rnd() < 0.3 ? [] : [near(e, 300), near(e, 700)]);
     },
-    leavePort: () => { const e = pick(w.escorts); if (e) O.leavePort(w, e, ...near(e, 60)); },
+    // (Only a group in port, as in the game: called for a group at sea, this helper gave it the
+    // channel of a port it was not in, and the group crossed the land to reach it.)
+    leavePort: () => { const e = pick(w.escorts.filter((x) => x.state === 'inPort')); if (e) O.leavePort(w, e, ...near(e, 60)); },
     joinConvoy: () => { const e = pick(w.escorts); const c = pick(w.convoys); if (e && c) O.joinConvoy(w, e, c.id); },
     leaveConvoy: () => { const e = pick(w.escorts); if (e) O.leaveConvoy(w, e); },
     setEscortBehaviour: () => { const e = pick(w.escorts); if (e) O.setEscortBehaviour(w, e, pick(['stay', 'hunt'])); },
@@ -104,8 +121,9 @@ function buildActions(rnd, world) {
       const convoy = pick(w.convoys);
       const port = pick(w.ports);
       const args = {
-        route: [[near(u, 300), near(u, 600)]],
-        editRoute: [[near(u, 200), near(u, 500)]],
+        // (2.12.3: one line in four ends in the circle of a port, to cross an end order waiting.)
+        route: [rnd() < 0.25 && port ? [near(u, 300), [port.x + (rnd() - 0.5) * 16, port.y + (rnd() - 0.5) * 16]] : [near(u, 300), near(u, 600)]],
+        editRoute: [rnd() < 0.25 && port ? [near(u, 200), [port.x + (rnd() - 0.5) * 16, port.y + (rnd() - 0.5) * 16]] : [near(u, 200), near(u, 500)]],
         addLeg: [{ heading: rnd() * 360, end: legEnd() }],
         updateLeg: [0, { heading: rnd() * 360, end: legEnd() }],
         removeLeg: [0],
@@ -238,6 +256,30 @@ export function convoyEndFlaw(w, c) {
   return null;
 }
 
+/**
+ * What is wrong with the line of its own a group goes into port by (2.12.3), or null: the
+ * port takes it, and the route it has left (none while it hunts) ends by the step into that
+ * port, which another end order would take away.
+ */
+export function lineEndFlaw(w, e) {
+  if (!sim.naval.ownLineIntoPort(e)) return null;
+  const port = w.byId.port.get(e.destination);
+  if (!port) return `goes by a line of its own into ${e.destination}, which is no port`;
+  if (!e.route.length) return null;
+  const [x, y] = e.route[e.route.length - 1];
+  if (!(e.routeLocked >= 1) || Math.hypot(x - port.x, y - port.y) > 1) return `goes into ${e.destination} by a line of its own that has no step into that port (${e.routeLocked} locked of ${e.route.length})`;
+  return null;
+}
+
+/**
+ * A group stopped at sea is on the sea of the chart (2.12.4): stopped on its land, it could
+ * be given no route. (The ways that led there: a leg without end near a port, a way home that
+ * did not exist.)
+ */
+export function ashoreFlaw(w, e) {
+  return e.state === 'waiting' && w.terrain.isLand(e.x, e.y) ? 'has stopped on the land of the chart' : null;
+}
+
 function check(w, label, problems) {
   const at = gameClock(w);
   for (const u of [...w.squadrons, ...w.convoys, ...w.escorts, ...w.uboats, ...w.raids]) {
@@ -255,7 +297,7 @@ function check(w, label, problems) {
   }
   // The head of a group's route (2.10.3): its charted way out of port, and nothing else.
   for (const e of w.escorts) {
-    const flaw = wayOutFlaw(w, e);
+    const flaw = wayOutFlaw(w, e) || lineEndFlaw(w, e) || ashoreFlaw(w, e);
     if (flaw) problems.push(`${at} after « ${label} »: group ${e.id} (${e.state}) ${flaw}`);
   }
   for (const site of w.sites.values()) {

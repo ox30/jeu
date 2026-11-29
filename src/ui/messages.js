@@ -130,8 +130,11 @@ const ESCORT = {
   // the groups). `after`: a convoy told to do something there that it could not.
   convoyWaiting: { level: 'info', shape: (w, e) => (e.after && e.unitKind !== 'escort' ? 'log.convoyWaitingAfter' : undefined) },
   escortJoined: { level: 'success' },
-  escortLowFuel: { level: 'warning' },
-  escortDry: { level: 'alert', shape: (w, e) => (e.convoy ? 'log.escortDryConvoy' : undefined) },
+  // (2.12.5.) No way home by sea: the group has stopped, and the line says so.
+  // (`member`: a group in a support group cannot be drawn a route of its own; it is taken out first.)
+  escortLowFuel: { level: 'warning', shape: (w, e) => (e.noWay ? (e.member ? 'log.escortLowFuelNoWayMember' : 'log.escortLowFuelNoWay') : undefined) },
+  escortDry: { level: 'alert', shape: (w, e) => (e.noWay ? 'log.escortDryNoWay' : e.convoy ? 'log.escortDryConvoy' : undefined) },
+  escortNoWay: { level: 'warning', shape: (w, e) => (e.member ? 'log.escortNoWayMember' : undefined) },
   escortChargesOut: { level: 'warning', shape: (w, e) => (e.convoy ? undefined : 'log.escortChargesOutAlone') },
   escortRadar: { level: 'success' },
   orderDelivered: { shape: signalShape },

@@ -188,6 +188,7 @@
     "checkEveryS": 60,
     "coastLookaheadKm": 3,
     "harbourKm": 20,
+    "harbourStripKm": 5,
     "openLegKm": {
       "air": 60,
       "sea": 300
