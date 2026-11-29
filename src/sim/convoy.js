@@ -241,19 +241,54 @@ function checkPilot(world, u) {
 }
 
 /** Stops the ship when the coast is right ahead (a leg that runs aground). */
+/**
+ * Whether the land ahead of a ship near a port gives way to the sea again before the edge of
+ * the waters of that harbour (`navigation.harbourKm` from the port), on its heading.
+ */
+function seaAgainInHarbour(world, u, dx, dy, port) {
+  const N = world.rules.navigation;
+  for (let k = N.coastLookaheadKm + 1.5; k < 3 * N.harbourKm; k += 1.5) {
+    const x = u.x + dx * k;
+    const y = u.y + dy * k;
+    if (distance(x, y, port.x, port.y) >= N.harbourKm) return false;
+    if (!world.terrain.isLand(x, y)) return true;
+  }
+  return false;
+}
+
+/** Whether the land a ship stands on gives way to the sea within twice the look kept ahead, on its heading. */
+function seaJustAhead(world, u, dx, dy) {
+  const N = world.rules.navigation;
+  for (let k = 1; k <= 2 * N.coastLookaheadKm; k += 1) {
+    if (!world.terrain.isLand(u.x + dx * k, u.y + dy * k)) return true;
+  }
+  return false;
+}
+
 function checkCoast(world, u) {
   const N = world.rules.navigation;
   const [dx, dy] = headingVector(u.heading);
   const ax = u.x + dx * N.coastLookaheadKm;
   const ay = u.y + dy * N.coastLookaheadKm;
   if (!world.terrain.isLand(ax, ay)) return false;
-  // Near a port the coast is all round, and a ship steered there is let be: on its legs, or
-  // a group making for a convoy or for its leader. (2.12.3.) Not a ship that only keeps its
-  // course: « Garder le cap » at the end of a line near a port took it across the land, and
-  // left it there.
-  const steered = u.plan.length > 0 || Boolean(u.joinTarget) || Boolean(u.followEscort);
-  const nearPort = steered && world.ports.some((p) => distance(u.x, u.y, p.x, p.y) < N.harbourKm);
-  if (nearPort) return false;
+  // Near a port the coast is all round, and a group that follows its leader there is let be.
+  // (2.12.3.) Not a ship that only keeps its course: « Garder le cap » at the end of a line
+  // near a port took it across the land, and left it there. (2.12.4.) A ship on its legs only
+  // where the land ahead is the harbour's: where the sea comes back before the edge of the
+  // waters of the harbour; a leg that led inland took the ship across the land too, to stop
+  // on it at that edge. And not a group making for a convoy: it rounds the land, or goes out
+  // by the channel (naval.js, steerForConvoy); with no way at all it stops at sea.
+  const port = world.ports.find((p) => distance(u.x, u.y, p.x, p.y) < N.harbourKm);
+  if (port && u.followEscort) return false;
+  if (port && u.plan.length > 0) {
+    if (seaAgainInHarbour(world, u, dx, dy, port)) return false;
+  } else if (world.terrain.isLand(u.x, u.y) && seaJustAhead(world, u, dx, dy)) {
+    // (2.12.4.) Itself on the land of the chart: a headland or an islet thinner than the
+    // look kept on a line when it is drawn, which its route crossed. Stopped there, it
+    // could be given no route: it goes on to the water just ahead, and is stopped, if it
+    // must be, at sea.
+    return false;
+  }
   u.state = 'waiting';
   u.plan = [];
   u.legState = null;
@@ -864,6 +899,29 @@ export function approachFor(world, c, from, points) {
 }
 
 /**
+ * The length (km) of the land of the chart a line starts on, up to the first water: 0 for a
+ * line that starts at sea, or when the land goes on beyond `navigation.harbourKm`.
+ */
+function landUnderfoot(world, line) {
+  const N = world.rules.navigation;
+  if (!world.terrain.isLand(line[0][0], line[0][1])) return 0;
+  let along = 0;
+  for (let i = 1; i < line.length; i++) {
+    const [ax, ay] = line[i - 1];
+    const [bx, by] = line[i];
+    const len = distance(ax, ay, bx, by);
+    const steps = Math.max(1, Math.ceil(Math.max(len, Math.hypot(bx - ax, by - ay))));
+    for (let s = 1; s <= steps; s++) {
+      const f = s / steps;
+      if (along + f * len > N.harbourKm) return 0;
+      if (!world.terrain.isLand(ax + (bx - ax) * f, ay + (by - ay) * f)) return along + f * len + 0.01;
+    }
+    along += len;
+  }
+  return 0;
+}
+
+/**
  * Gives a new route to a ship. `points` are world points after its position.
  * A route ending close to a British port is extended into the port.
  * Returns { ok, reason, at, destination }.
@@ -917,7 +975,11 @@ export function routeConvoy(world, c, points, { keepHead = false } = {}) {
 
   // From the roads on, the route must keep to the sea (the harbour channel is charted).
   const full = roads ? pts.slice(roads.length - 1) : [[c.x, c.y], ...pts];
-  const skipStart = !roads && c.state === 'inPort' && !c.anchored ? rules.harbourMarginKm : 0;
+  // (2.12.4.) A ship stopped on the land of the chart (it should not be, and a few ways led
+  // there) can be drawn out of it: the land it stands on does not count, as far as the sea
+  // if that is within the waters of a harbour's width.
+  const ashore = !roads && c.state !== 'inPort' ? landUnderfoot(world, full) : 0;
+  const skipStart = !roads && c.state === 'inPort' && !c.anchored ? rules.harbourMarginKm : ashore;
   const skipEnd = destination ? rules.harbourMarginKm : 0;
   const land = world.terrain.findLandOnRoute(full, skipStart, skipEnd);
   if (land) {

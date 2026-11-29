@@ -8,7 +8,7 @@ avec un menu principal, un tutoriel en cinq leçons et une aide illustrée.
 Le cahier des charges complet se trouve dans le projet claude.ai « Jeu navigateur seconde
 guerre mondiale ».
 
-**Version 2.12.3** (lot M2.10, interface, équilibre et tutoriel ; puis l'idée B de l'audit,
+**Version 2.12.4** (lot M2.10, interface, équilibre et tutoriel ; puis l'idée B de l'audit,
 les retours des premières parties d'essai en quatre tours, le rangement des textes d'aide, et
 les quarts dès qu'il y a des navires).
 Les décisions qui guident les lots M2.7 à M2.10 sont dans `claude/decisions-audit-m2.md`
@@ -17,6 +17,36 @@ rangement de l'aide suit `claude/textes-aide-plan-rangement.md` ; son journal, a
 « ancienne clé → nouvelle place », est dans `docs/journal-aide-en-jeu.md`. Les quarts dès
 qu'il y a des navires (décision du 20 novembre 2026) ont leur journal dans
 `docs/journal-quarts.md`, avec les mesures du joueur automatique.
+
+## Nouveautés de la 2.12.4 : plus d'arrêt à terre, et le port du chef
+
+Les réponses de Florian du 29 novembre 2026. Cette version touche la simulation.
+
+- **Un groupe de soutien entre au port de son chef.** Quand le chef entre dans un port, les
+  autres groupes entrent dans ce port-là ; avant, chacun allait au port le plus proche de
+  lui. Si le chef change de port, ils changent aussi. Quand le plus court en autonomie
+  rentre, tous rentrent dans le même port que lui.
+- **Un escorteur entre au port avec son convoi.** Le jeu le faisait déjà ; l'aide le dit
+  maintenant, et un test le garde.
+- **Une étape au cap sans fin, près d'un port, ne mène plus à terre.** À moins de 20 km
+  d'un port, le jeu ne surveillait pas la côte pour un navire sur ses étapes : un cap vers
+  l'intérieur lui faisait traverser la terre, et il s'y arrêtait à 20 km. Il ne traverse
+  plus que la terre du port lui-même, celle après laquelle la mer revient avant ces 20 km ;
+  sinon il s'arrête devant la côte.
+- **Pas de chemin pour rentrer** : le groupe s'arrête et attend, et la fiche le dit. Avant,
+  il gardait la route qu'il avait et la suivait comme si elle menait au port. Près d'un
+  port (moins de 45 km), il entre tout droit, comme un tracé dessiné jusqu'au port.
+- **Un navire arrêté sur la terre de la carte peut recevoir un tracé** qui le ramène en
+  mer, si la mer est à moins de 20 km sur ce tracé. Avant, tout tracé lui était refusé.
+- **Un groupe dans les eaux intérieures d'un port, à qui l'on dit de rejoindre un convoi**,
+  sort par le chenal. Avant, depuis la Clyde, il allait droit sur le convoi, une demi-heure
+  à travers la terre. Et un groupe qui contourne une terre le fait dès qu'elle est devant
+  lui, pas seulement toutes les cinq minutes.
+- **Un navire posé sur un cap ou un îlot plus fin que le contrôle des tracés** n'y est plus
+  arrêté : il continue jusqu'à l'eau, juste devant.
+- **Le singe** vérifie maintenant qu'aucun groupe n'est arrêté sur la terre de la carte. Il
+  n'appelle plus la sortie du port pour un groupe déjà en mer : ce faux ordre lui faisait
+  traverser la terre, et cachait les vrais cas.
 
 ## Nouveautés de la 2.12.3 : un tracé qui finit au port
 
@@ -957,7 +987,7 @@ facilite les tests et l'équilibrage.
 ## Tests
 
 ```
-npm test          # les 530 tests, environ quatre minutes
+npm test          # les 541 tests, environ quatre minutes
 npm run lint      # ESLint (outils de développement : npm ci --prefix tools)
 npm run fuzz      # 10 000 ordres au hasard par scénario, environ quatre minutes
 npm run smoke     # le jeu dans Chrome sans écran : leçons, pages, fiches, corrections, quarts, menu, interface
@@ -993,6 +1023,11 @@ Le filet du M2.7 :
   chaque page et chaque sorte de fiche s'ouvre dans chaque scénario, et les corrections du
   M2.7 sont rejouées (plaques empilées, touches d'un clavier AZERTY, bilan de fin, briefing
   de campagne, garde-fou sur une erreur provoquée).
+- Les tests de la 2.12.4 (`tests/ashore.test.js`) : douze caps sans fin près de Liverpool
+  et de la Clyde, dont aucun ne finit à terre ; pas de chemin pour rentrer ; un tracé qui
+  sort un navire de la terre de la carte ; le groupe de soutien qui entre au port de son
+  chef, qui le suit s'il en change, et qui rentre ensemble pour l'autonomie ; l'escorteur
+  qui entre au port avec son convoi.
 - Les tests de la 2.12.3 (`tests/portend.test.js`) : un tracé qui finit au port et un ordre
   de fin, donnés dans un sens puis dans l'autre, en direct, par radio et au projecteur,
   pour un convoi et pour un groupe ; un tracé redessiné ; un tracé qui suit l'estuaire de

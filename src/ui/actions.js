@@ -505,7 +505,13 @@ export function orderLeave(app, escort) {
 
 /** Back to the port chosen (or the nearest by sea), a hunt ended on the way. */
 export function orderEscortHome(app, escort, portId = null) {
-  for (const e of groupsOf(app, escort)) shipOrder(app, e, 'home', portId || null);
+  let noWay = false;
+  for (const e of groupsOf(app, escort)) {
+    const sent = shipOrder(app, e, 'home', portId || null);
+    if (sent.via !== 'radio' && !sent.ok) noWay = true;
+  }
+  // (2.12.4.) No way by sea from where it is: it has stopped, and the sheet says what to do.
+  if (noWay) sheetMessage(app, t('orders.errors.shipHomeNoWay'));
   app.dirtyPanels = true;
 }
 

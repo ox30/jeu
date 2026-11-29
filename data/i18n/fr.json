@@ -297,7 +297,8 @@
       "offset": "Nombre d'heures après H0 non compris : tapez par exemple 6, 6.5 ou 6:30.",
       "endAction": "Cet ordre n'est pas possible pour ce convoi.",
       "shipEnd": "Trop tard : le groupe est déjà dans les eaux du port.",
-      "shipEndNoWay": "Pas possible depuis ce tracé : la carte n'a pas de chemin de mer pour cela."
+      "shipEndNoWay": "Pas possible depuis ce tracé : la carte n'a pas de chemin de mer pour cela.",
+      "shipHomeNoWay": "Pas de chemin de mer d'ici vers un port : le groupe s'arrête. Tracez-lui d'abord une route vers le large."
     },
     "join": "Rejoindre {convoy}",
     "leave": "Quitter le convoi",
@@ -1457,14 +1458,14 @@
           "title": "Rejoindre un convoi",
           "text": [
             "Un groupe d'escorte prend station dès qu'il est à moins de 15 km d'un convoi. « Rejoindre » (section Convois) calcule lui-même la route d'interception et contourne la terre ; « Rentrer au port » aussi. Sans aide à l'interception (Réaliste), pas de route calculée : donnez vous-même la route jusqu'au convoi, par des étapes au cap ou par un tracé, selon le réglage des ordres. Un groupe peut aussi rejoindre un traînard.",
-            "La section Convois n'apparaît que s'il y a un convoi en mer à rejoindre, ou un convoi à quitter."
+            "La section Convois n'apparaît que s'il y a un convoi en mer à rejoindre, ou un convoi à quitter. Quand le convoi entre au port, le groupe qui l'escorte y entre avec lui."
           ]
         },
         {
           "id": "soutien",
           "title": "Groupes de soutien",
           "text": [
-            "Un groupe de soutien réunit des groupes d'escorte (page Formations, barre du haut) : il devient une seule unité, avec une fiche et les mêmes ordres pour tous. Ses groupes appareillent, escortent et chassent ensemble, en ligne de file derrière le chef. Quand le plus court d'entre eux arrive au bout de son autonomie, tout le groupe rentre au port.",
+            "Un groupe de soutien réunit des groupes d'escorte (page Formations, barre du haut) : il devient une seule unité, avec une fiche et les mêmes ordres pour tous. Ses groupes appareillent, escortent et chassent ensemble, en ligne de file derrière le chef. Quand le chef entre dans un port, les autres groupes y entrent aussi. Quand le plus court d'entre eux arrive au bout de son autonomie, tout le groupe rentre, dans le même port.",
             "Au port, la sortie choisie est la première étape de tous : elle attend « Appareiller » ou l'heure programmée ([[sea:appareiller|Appareiller]]). La fiche d'un membre dit par qui viennent ses ordres et y mène par « Voir la formation ». « Composer… » ouvre la page Formations ; « Dissoudre » rend à chaque groupe ses propres ordres ; onglet Membres, « Prendre… » fait passer dans le groupe de soutien tous les groupes d'un autre.",
             "Le rendez-vous d'un groupe de soutien se règle dans son onglet Rassemblement : sur le chef, qui appareille à son heure avec ses propres ordres et que chaque groupe rejoint en mer, ou sur un point à une heure donnée ([[air:rassemblement|Rassemblement]]). Un groupe en haute mer sous silence radio ne peut pas être mis dans un groupe de soutien : il faut le joindre au port ou en eaux suivies."
           ]

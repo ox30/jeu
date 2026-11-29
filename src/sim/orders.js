@@ -718,8 +718,7 @@ export function huntPlot(world, e, plotId) {
 export function escortHome(world, e, portId = null) {
   if (!['atSea', 'escorting', 'waiting', 'hunting'].includes(e.state)) return false;
   if (e.state === 'hunting') endHunt(world, e, false, 'order');
-  sendEscortHome(world, e, portId);
-  return true;
+  return sendEscortHome(world, e, portId);
 }
 
 // ---- training -------------------------------------------------------------------------

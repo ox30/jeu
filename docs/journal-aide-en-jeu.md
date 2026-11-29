@@ -1052,6 +1052,113 @@ troisième commit, lui, n'a pas été relu par un agent : j'ai rejoué ses scrip
    plus proche d'eux, pas forcément celui du chef. C'est ainsi depuis longtemps. Veux-tu
    qu'ils suivent le chef dans son port ?
 
+## Version 2.12.4 : plus d'arrêt à terre, et le port du chef
+
+29 novembre 2026. Florian a répondu aux quatre questions du compte rendu de la 2.12.3 :
+« 1) oui. 2) oui 3) oui il faut corriger 4) non, on doit avoir un ordre de que l'on peut
+activer au bout d'un itinéraire et qui fait " rester groupé avec "..." Et le nom des
+groupes à proximité ou un convoi. Tu en penses quoi ? »
+
+J'ai donné mon avis sur le point 4 (l'ordre existe déjà pour un convoi, « Rejoindre » ; pour
+un groupe, je proposais de passer par le groupe de soutien). Sa décision, une demi-heure
+plus tard : « je crois qu'on part faux, étant donné qu'on a déjà une gestion de groupe pour
+les parties combattantes que sont les big wing et les groupes de soutien, on va rester avec
+cette outils et si un chef rentre au port les autres du groupe y rentre aussi. C'est plus
+facile. En mode escorte, un escorteur rentre aussi au port avec le convoi. C'est aussi plus
+facile. On va pas trop ce compliqué. »
+
+| Question | Ce qui est fait |
+| --- | --- |
+| 1. La règle du 28 novembre dans le cahier des charges | Fait : une phrase de plus dans la ligne « Quarts et navires », du document en ligne |
+| 2. Refaire les deux copies du projet | @@COPIES@@ |
+| 3. Un groupe peut s'arrêter sur la terre de la carte | Corrigé : voir « Plus d'arrêt à terre » |
+| 4. Les groupes d'un groupe de soutien, quand le chef entre au port | Pas de nouvel ordre. Ils entrent dans le port du chef. Un escorteur entre au port avec son convoi : c'était déjà le cas |
+
+Cette version touche la simulation (`src/sim`) : le singe et le joueur automatique ont
+tourné.
+
+### Le groupe de soutien entre au port de son chef
+
+- **Avant** : quand le chef entrait dans un port, chaque autre groupe allait au port le
+  plus proche de lui. **Maintenant** : tous vont dans le port du chef (`homeWithLeader`,
+  dans `src/sim/formations.js`).
+- **Mesuré sur Kanalkampf** : EG 1, chef, devant Liverpool ; EG 2 devant la Clyde. Le chef
+  rentre à Liverpool. Avant, EG 2 entrait à la Clyde ; maintenant, à Liverpool.
+- **Si le chef change de port**, les autres changent aussi (`homeAsked`, un champ de plus
+  sur un groupe).
+- **Un groupe renvoyé au port pour son propre compte** garde son port.
+- **L'autonomie** : quand le plus court rentre, tous rentrent dans le port où il va. Avant,
+  chacun au plus proche.
+- S'il n'y a pas de chemin vers le port du chef, le groupe va au plus proche, comme avant.
+- L'aide le dit, rubrique « Groupes de soutien » : « Quand le chef entre dans un port, les
+  autres groupes y entrent aussi. Quand le plus court d'entre eux arrive au bout de son
+  autonomie, tout le groupe rentre, dans le même port. »
+
+### L'escorteur entre au port avec son convoi
+
+Le jeu le faisait déjà (`keepStation`, dans `src/sim/naval.js`) : le convoi arrivé, le
+groupe qui l'escorte entre dans son port. Rien ne change dans le code. Un test le garde
+maintenant, et l'aide le dit, rubrique « Rejoindre un convoi » : « Quand le convoi entre au
+port, le groupe qui l'escorte y entre avec lui. »
+
+### Plus d'arrêt à terre
+
+J'avais annoncé un cas : les étapes au cap près d'un port. Pour trouver les autres, j'ai
+fait noter au singe, seconde par seconde, chaque groupe qui passait sur la terre de la
+carte et ce qu'il faisait à ce moment. Il y avait six chemins.
+
+| Ce qui menait à terre | Avant | Maintenant |
+| --- | --- | --- |
+| Une étape au cap sans fin, à moins de 20 km d'un port | Le jeu n'y surveillait pas la côte : le navire traversait la terre et s'y arrêtait à 20 km | Il ne traverse que la terre du port lui-même, celle après laquelle la mer revient avant ces 20 km ; sinon il s'arrête devant la côte (`checkCoast`, `seaAgainInHarbour`, dans `src/sim/convoy.js`) |
+| « Rentrer au port » sans chemin de mer | Le groupe gardait la route qu'il avait et la suivait comme si elle menait au port ; dans la trace du singe, 88 km à l'intérieur des terres | Il s'arrête et attend, et la fiche le dit (`sendEscortHome`). À moins de 45 km d'un port, il entre tout droit, comme un tracé dessiné jusqu'au port (`homeRoute`) |
+| Un groupe dans les eaux intérieures d'un port, à qui l'on dit de rejoindre un convoi | Il allait droit sur le convoi : depuis la Clyde, 30 minutes à travers la terre | Il sort par le chenal (`steerForConvoy`, dans `src/sim/naval.js`) : 0 seconde à terre dans la même mesure |
+| Un groupe qui rejoint un convoi, une terre sur son chemin | Il ne cherchait à la contourner que toutes les 5 minutes, et la touchait entre-temps | Il cherche dès qu'elle est devant lui |
+| Un navire sur un cap ou un îlot plus fin que le contrôle des tracés (3 km), au moment où sa route finit | Le contrôle de la côte l'arrêtait là, sur la terre | Il continue jusqu'à l'eau, juste devant (`seaJustAhead`) |
+| Un navire arrêté sur la terre, quelle qu'en soit la cause | Tout tracé lui était refusé | Un tracé qui rejoint la mer en moins de 20 km est accepté (`landUnderfoot`, dans `routeConvoy`) |
+
+Les douze caps mesurés (étape sans fin, groupe à 16 km de Liverpool puis de la Clyde, caps
+90, 45, 0, 315, 270 et 180) : à la 2.12.3, six finissaient arrêtés sur la terre ; à la
+2.12.4, aucun. Deux traversent encore une langue de terre du port avant de retrouver la
+mer : c'est voulu, la carte ne connaît pas les passes étroites.
+
+Ce qui reste possible : un navire peut encore passer sur la terre de la carte en suivant un
+tracé valide (une langue de terre plus fine que le contrôle, ou les abords d'un port où un
+tracé qui entre a le droit de la toucher). Il ne s'y arrête plus, d'après le singe.
+
+Deux choses de plus, trouvées par le même contrôle :
+
+- **Un convoi perdu gardait son ordre de fin pendant une seconde.** Corrigé (`sinkShips`).
+- **« Rentrer au port » répond maintenant vrai ou faux** (`escortHome`) : faux quand il n'y
+  a pas de chemin. La fiche affiche alors « Pas de chemin de mer d'ici vers un port : le
+  groupe s'arrête. Tracez-lui d'abord une route vers le large. »
+
+### Le singe
+
+- **Un contrôle de plus** (`ashoreFlaw`, dans `tools/bot/monkey.mjs`) : aucun groupe arrêté
+  n'est sur la terre de la carte. À la 2.12.3, ce contrôle échouait.
+- **Un faux ordre en moins** : le singe appelait la sortie du port (`leavePort`) pour un
+  groupe déjà en mer, ce que le jeu ne fait jamais. Le groupe recevait le chenal d'un port
+  où il n'était pas et traversait la terre pour le rejoindre. La plupart des cas de mon
+  premier comptage venaient de là.
+
+### Sauvegardes
+
+Un groupe a deux champs de plus : `homeAsked` (le port où il suit son chef) et
+`steerTriedT` (la dernière fois qu'il a cherché à contourner une terre). Une partie plus
+ancienne les reçoit vides. Le format ne change pas.
+
+### Relecture par un agent neuf
+
+@@REVUE@@
+
+### Vérifications
+
+@@VERIF@@
+
+### Questions
+
+@@QUESTIONS@@
+
 ## Table « ancienne clé → nouvelle place »
 
 Toutes les clés de `data/i18n/fr.json` retirées ou récrites par ce chantier. Les textes des

@@ -105,7 +105,9 @@ function buildActions(rnd, world) {
       const e = pick(w.escorts);
       if (e && e.routeHead > 0) O.editShipRoute(w, e, rnd() < 0.3 ? [] : [near(e, 300), near(e, 700)]);
     },
-    leavePort: () => { const e = pick(w.escorts); if (e) O.leavePort(w, e, ...near(e, 60)); },
+    // (Only a group in port, as in the game: called for a group at sea, this helper gave it the
+    // channel of a port it was not in, and the group crossed the land to reach it.)
+    leavePort: () => { const e = pick(w.escorts.filter((x) => x.state === 'inPort')); if (e) O.leavePort(w, e, ...near(e, 60)); },
     joinConvoy: () => { const e = pick(w.escorts); const c = pick(w.convoys); if (e && c) O.joinConvoy(w, e, c.id); },
     leaveConvoy: () => { const e = pick(w.escorts); if (e) O.leaveConvoy(w, e); },
     setEscortBehaviour: () => { const e = pick(w.escorts); if (e) O.setEscortBehaviour(w, e, pick(['stay', 'hunt'])); },
@@ -269,6 +271,15 @@ export function lineEndFlaw(w, e) {
   return null;
 }
 
+/**
+ * A group stopped at sea is on the sea of the chart (2.12.4): stopped on its land, it could
+ * be given no route. (The ways that led there: a leg without end near a port, a way home that
+ * did not exist.)
+ */
+export function ashoreFlaw(w, e) {
+  return e.state === 'waiting' && w.terrain.isLand(e.x, e.y) ? 'has stopped on the land of the chart' : null;
+}
+
 function check(w, label, problems) {
   const at = gameClock(w);
   for (const u of [...w.squadrons, ...w.convoys, ...w.escorts, ...w.uboats, ...w.raids]) {
@@ -286,7 +297,7 @@ function check(w, label, problems) {
   }
   // The head of a group's route (2.10.3): its charted way out of port, and nothing else.
   for (const e of w.escorts) {
-    const flaw = wayOutFlaw(w, e) || lineEndFlaw(w, e);
+    const flaw = wayOutFlaw(w, e) || lineEndFlaw(w, e) || ashoreFlaw(w, e);
     if (flaw) problems.push(`${at} after « ${label} »: group ${e.id} (${e.state}) ${flaw}`);
   }
   for (const site of w.sites.values()) {

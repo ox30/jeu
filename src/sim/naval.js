@@ -6,7 +6,7 @@ import { KNOT_KMH, bearing, distance, headingVector, polylineLength, project, un
 import { clearAtSea, fieldJoin, seaKmToPort, seaPath, shortOfHarbour } from './searoute.js';
 import { emit } from './events.js';
 import { solveIntercept } from './intercept.js';
-import { acceptingPorts, adoptWayOut, currentSpeed, setConvoyEndAction, stepShip } from './convoy.js';
+import { acceptingPorts, adoptWayOut, channelOut, currentSpeed, harbourOf, setConvoyEndAction, stepShip } from './convoy.js';
 import { canHunt, dive, endHunt, engage, isSubmerged, rearm, spotAttacker, startHunt, stepHunt, willCounter } from './asw.js';
 import { callBoats, noteConvoy } from './bdu.js';
 import { inClosedWaters, moveTo, openForUboat, steerUboat, uboatSpot } from './uboatnav.js';
@@ -56,6 +56,7 @@ export function sinkShips(world, c, n, cause) {
     c.state = 'lost';
     c.route = [];
     c.plan = [];
+    c.endAction = null; // (2.12.4) lost, it has no route to end: the order went a step later
     emit(world, 'convoyLost', { convoy: c.name, convoyId: c.id });
   }
   return sunk;
@@ -97,6 +98,10 @@ declareFields('escort', (e) => {
   // Going into port because the leader of its support group does (formations.js): its id.
   // It takes station again if the leader, still at sea, no longer goes in (2.12.3).
   e.homeWith = null;
+  // The port it was sent to then (2.12.4): the leader's, which it follows if the leader changes port.
+  e.homeAsked = null;
+  // When it last looked for a way round the land to the convoy it makes for (2.12.4).
+  e.steerTriedT = 0;
   e.boost = false; // sprinting above its sea speed (endurance burnt faster)
   e.boostKn = null;
   e.dry = false; // out of fuel: into port at a crawl (dryKn)
@@ -225,6 +230,11 @@ export function homeRoute(world, u, port) {
     const clean = route.filter((p, i) => i === 0 || distance(p[0], p[1], route[i - 1][0], route[i - 1][1]) > 0.2);
     return { route: clean, locked: o.tail.length, km: polylineLength([from, ...clean]) };
   }
+  // (2.12.4.) No way on the chart from where it stands (a creek, or the land of the chart
+  // round a harbour): within the margin of that harbour it goes straight in, as a line drawn
+  // into the port may.
+  const straight = distance(u.x, u.y, port.x, port.y);
+  if (straight <= world.rules.convoy.harbourMarginKm) return { route: [[port.x, port.y]], locked: 1, km: straight };
   return null;
 }
 
@@ -256,13 +266,24 @@ export function portChoices(world, e) {
   return list.sort((a, b) => a.km - b.km);
 }
 
-/** Sends the group into a port (the one given, or the nearest by sea), around the land. */
+/**
+ * Sends the group into a port (the one given, or the nearest by sea), around the land.
+ * Returns whether there is a way. (2.12.4.) With none, the group stops where it is and waits:
+ * before, it kept the route it had, and followed it as if it led home.
+ */
 export function sendEscortHome(world, e, portId = null) {
   let port = portId ? world.byId.port.get(portId) : null;
   let way = port ? homeRoute(world, e, port) : null;
   if (!way) {
     const best = portChoices(world, e)[0];
     port = best ? best.port : null;
+    way = port ? homeRoute(world, e, port) : null;
+  }
+  if (!way) {
+    // (Not in the field of any port: the nearest as the crow flies, if its harbour is at hand.)
+    const near = acceptingPorts(world, e).filter((q) => !q.foreign)
+      .map((q) => ({ q, d: distance(e.x, e.y, q.x, q.y) })).sort((a, b) => a.d - b.d)[0];
+    port = near ? near.q : null;
     way = port ? homeRoute(world, e, port) : null;
   }
   e.escorting = null;
@@ -274,6 +295,7 @@ export function sendEscortHome(world, e, portId = null) {
   e.homeward = true;
   e.lineIntoPort = false;
   e.homeWith = null;
+  e.homeAsked = null;
   if (way) {
     e.route = way.route;
     e.routeHead = 0;
@@ -281,7 +303,16 @@ export function sendEscortHome(world, e, portId = null) {
     e.destination = port.id;
     // (The same order given to a convoy: its route ends in the port, nothing comes after.)
     if (e.kind === 'convoy') e.endAction = null;
+    return true;
   }
+  // No way by sea from here. (`homeward` stays: what sends it home by itself does not ask
+  // again at every look; any order of the player ends it.)
+  e.state = 'waiting';
+  e.route = [];
+  e.routeHead = 0;
+  e.routeLocked = 0;
+  e.destination = null;
+  return false;
 }
 
 /** The group stops hunting (it keeps its other orders). */
@@ -369,15 +400,33 @@ function steerForConvoy(world, e) {
   const sol = solveIntercept(e.x, e.y, e.speed, c.x, c.y, hx * v, hy * v);
   e.course = sol ? sol.heading : bearing(e.x, e.y, c.x, c.y);
   // Land ahead on the way (a headland, an island): round it by sea. Looked at every 5
-  // minutes, over the next 60 km.
+  // minutes, over the next 60 km. (2.12.4.) And at once when the land is right ahead, on its
+  // heading or on the course it turns to: in the minutes between two looks the group ran
+  // onto it. (Asked again a minute later at the earliest when there is no way.)
   const d = distance(e.x, e.y, c.x, c.y);
   const k = Math.min(1, 60 / Math.max(d, 1e-6));
-  if (world.t % 300 === 0 && !clearAtSea(world, [e.x, e.y], [e.x + (c.x - e.x) * k, e.y + (c.y - e.y) * k])) {
+  const look = world.rules.navigation.coastLookaheadKm;
+  const [cx, cy] = headingVector(e.course);
+  const [gx, gy] = headingVector(e.heading);
+  const close = (world.terrain.isLand(e.x + cx * look, e.y + cy * look) || world.terrain.isLand(e.x + gx * look, e.y + gy * look))
+    && !(e.steerTriedT && world.t - e.steerTriedT < 60);
+  if ((world.t % 300 === 0 || close) && !clearAtSea(world, [e.x, e.y], [e.x + (c.x - e.x) * k, e.y + (c.y - e.y) * k])) {
+    e.steerTriedT = world.t;
     const path = seaPath(world, [e.x, e.y], [c.x, c.y]);
     if (path && path.length > 1) {
       e.route = path.slice(0, -1);
       e.routeHead = 0;
       e.routeLocked = 0;
+    } else {
+      // (2.12.4.) No way by sea from where it is: still in a harbour, it goes out by the
+      // charted channel first, as a line drawn from there does. (It crossed the land.)
+      const port = harbourOf(world, e);
+      const out = port ? channelOut(world, port, c.x, c.y, [e.x, e.y]) : [];
+      if (out.length) {
+        e.route = out;
+        e.routeHead = out.length;
+        e.routeLocked = 0;
+      }
     }
   }
 }
